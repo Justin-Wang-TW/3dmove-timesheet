@@ -1,6 +1,6 @@
 # 三維工程顧問股份有限公司（3D MOVE）｜專案工時管理與審核鎖定系統
 
-GitHub Pages 前端 ＋ Google Apps Script 後端 API ＋ Google Sheet 資料庫 ＋ Google Drive 歸檔。
+Vercel 前端（https://3dmove-timesheet.vercel.app）＋ Google Apps Script 後端 API ＋ Google Sheet 資料庫 ＋ Google Drive 歸檔。
 僅限 `@3dmove.com.tw` 公司帳號、且登錄於人員名冊者使用。
 
 👉 **部署步驟請看 [docs/部署指南.md](docs/部署指南.md)**
@@ -23,6 +23,9 @@ GitHub Pages 前端 ＋ Google Apps Script 後端 API ＋ Google Sheet 資料庫
 
 ```
 ├── index.html            主頁面（CSP，無 inline script）
+├── vercel.json           Vercel 設定與安全標頭
+├── .vercelignore         不發布 tests/ docs/ gas/
+├── img/                  公司 LOGO 與網站圖示
 ├── css/custom.css        元件樣式
 ├── js/
 │   ├── config.js         GAS 網址與 OAuth Client ID（無機密）
