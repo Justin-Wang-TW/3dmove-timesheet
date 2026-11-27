@@ -9,7 +9,7 @@ window.APP_CONFIG = Object.freeze({
   GOOGLE_CLIENT_ID: '211279344361-efnq3qgcn4mkrekk1f7v5o1l46ierdd4.apps.googleusercontent.com',
 
   DOMAIN: '3dmove.com.tw',
-  COMPANY: '3D MOVE 動態移動科技',
+  COMPANY: '3D MOVE',
   IDLE_LOGOUT_MINUTES: 30,
   IDLE_WARNING_MINUTES: 28,
   KEEPALIVE_MINUTES: 10
