@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- 內容安全政策：禁止任何 inline script 與事件屬性，只允許指定來源 -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://accounts.google.com/gsi/client;
+    style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://accounts.google.com/gsi/style;
+    font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com;
+    img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com;
+    connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/;
+    frame-src https://accounts.google.com/gsi/;
+    object-src 'none'; base-uri 'self'; form-action 'none';">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>專案工時管理與審核鎖定系統｜3D MOVE</title>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="js/tailwind-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/custom.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- ===================== 登入畫面 ===================== -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-sky-950 to-indigo-950">
+    <div class="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl text-center">
+      <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-sky-600 to-indigo-700 flex items-center justify-center text-white shadow-md mx-auto mb-4">
+        <i class="fa-solid fa-calendar-check text-2xl"></i>
+      </div>
+      <h1 class="font-bold text-lg text-slate-900">專案工時管理與審核鎖定系統</h1>
+      <p class="text-xs text-sky-700 font-semibold mt-1">3D MOVE 動態移動科技</p>
+      <p class="text-xs text-slate-500 mt-4">請使用 <b>@3dmove.com.tw</b> 公司 Google 帳號登入</p>
+      <div class="flex justify-center mt-5 min-h-[44px]"><div id="gsi-login-btn"></div></div>
+      <div id="login-error" class="hidden mt-5 p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs text-left flex items-start gap-2">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i><span id="login-error-msg"></span>
+      </div>
+      <div class="mt-6 pt-4 border-t border-slate-100 text-[11px] text-slate-400 space-y-1">
+        <p><i class="fa-solid fa-shield-halved mr-1"></i>傳輸全程 HTTPS ＋ AES-256-GCM 加密與 HMAC 簽章</p>
+        <p>本系統不經手、不儲存您的 Google 密碼；閒置 30 分鐘自動登出</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 主系統 ===================== -->
+  <div id="app-root" class="hidden flex-1 flex flex-col">
+
+    <!-- 帳號列 -->
+    <div class="bg-slate-900 text-slate-200 text-xs px-4 py-2 border-b border-slate-800 sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30">
+            <i class="fa-brands fa-google mr-1 text-rose-400"></i> @3dmove.com.tw 已驗證
+          </span>
+          <span id="current-auth-badge" class="font-mono text-amber-300 bg-slate-800 px-2 py-0.5 rounded border border-slate-700"></span>
+          <span id="user-role-pill" class="px-2 py-0.5 rounded text-[10px] font-bold"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="year-select" class="text-slate-400">年度：</label>
+          <select id="year-select" data-change="switch-year" class="bg-slate-800 text-slate-100 border border-slate-700 rounded-lg px-2 py-1 text-xs"></select>
+          <button data-action="refresh" title="重新載入最新資料" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px]">
+            <i class="fa-solid fa-rotate mr-1"></i>重新整理
+          </button>
+          <button data-action="logout" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 border border-slate-700 text-[11px]">
+            <i class="fa-solid fa-arrow-right-from-bracket mr-1"></i>登出
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="idle-warning" class="hidden bg-amber-500 text-white text-xs text-center py-1.5 font-semibold">
+      <i class="fa-solid fa-hourglass-half mr-1"></i>您已閒置一段時間，2 分鐘內無任何操作將自動登出。移動滑鼠或按任意鍵即可繼續使用。
+    </div>
+
+    <!-- 標題與分頁 -->
+    <header class="bg-white border-b border-slate-200 shadow-sm z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row md:items-center justify-between py-3 gap-3">
+        <div class="flex items-center space-x-3">
+          <div class="w-11 h-11 rounded-xl bg-gradient-to-tr from-sky-600 to-indigo-700 flex items-center justify-center text-white shadow-md">
+            <i class="fa-solid fa-calendar-check text-xl"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-bold text-lg text-slate-900 leading-tight"><span id="title-year">2027</span>年 專案工時管理與審核鎖定系統</h1>
+              <span id="title-roc" class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">民國 116 年度</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5"><span class="text-sky-700 font-semibold">3D MOVE 動態移動科技</span> · 雲端工時填報、主管審核鎖定與月結</p>
+          </div>
+        </div>
+        <nav class="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start md:self-auto">
+          <button data-action="tab" data-tab="log" id="tabBtn-log" class="tab-btn"><i class="fa-regular fa-calendar-days"></i><span>工時填報</span></button>
+          <button data-action="tab" data-tab="stats" id="tabBtn-stats" class="tab-btn"><i class="fa-solid fa-chart-pie"></i><span>統計與審核</span></button>
+          <button data-action="tab" data-tab="projects" id="tabBtn-projects" class="tab-btn"><i class="fa-solid fa-folder-plus"></i><span>專案庫</span></button>
+          <button data-action="tab" data-tab="members" id="tabBtn-members" class="tab-btn"><i class="fa-solid fa-user-gear"></i><span>人員名冊</span></button>
+          <button data-action="tab" data-tab="system" id="tabBtn-system" class="tab-btn hidden"><i class="fa-solid fa-shield-halved"></i><span>稽核與系統</span></button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+
+      <!-- ============ TAB 1：工時填報 ============ -->
+      <section id="view-log" class="space-y-6">
+        <div id="setup-guidance-banner" class="hidden p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-900 text-xs">
+          <div class="flex items-center space-x-3">
+            <span class="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-bell"></i></span>
+            <div>
+              <p class="font-bold text-sm">年度系統初始化引導</p>
+              <p class="text-amber-700 mt-0.5" id="setup-guidance-text"></p>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button data-action="tab" data-tab="projects" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold">前往建立專案庫</button>
+            <button data-action="tab" data-tab="members" class="px-3 py-1.5 bg-white border border-amber-300 text-amber-800 rounded-lg font-semibold hover:bg-amber-100">建立人員名冊</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="indicator-card"><div><p class="text-xs font-medium text-slate-500">選取日登記工時</p><p id="indicator-today-hours" class="text-2xl font-bold text-sky-600 mt-1">0.0</p></div><div class="indicator-icon bg-sky-50 text-sky-600"><i class="fa-regular fa-clock"></i></div></div>
+          <div class="indicator-card"><div><p class="text-xs font-medium text-slate-500">本月累計工時</p><p id="indicator-month-hours" class="text-2xl font-bold text-emerald-600 mt-1">0.0</p></div><div class="indicator-icon bg-emerald-50 text-emerald-600"><i class="fa-solid fa-chart-simple"></i></div></div>
+          <div class="indicator-card"><div><p class="text-xs font-medium text-slate-500">已審核鎖定筆數</p><p id="indicator-locked-count" class="text-2xl font-bold text-amber-600 mt-1">0</p></div><div class="indicator-icon bg-amber-50 text-amber-600"><i class="fa-solid fa-lock"></i></div></div>
+          <div class="indicator-card"><div><p class="text-xs font-medium text-slate-500">待主管審核</p><p id="indicator-unlocked-count" class="text-2xl font-bold text-indigo-600 mt-1">0</p></div><div class="indicator-icon bg-indigo-50 text-indigo-600"><i class="fa-solid fa-file-circle-check"></i></div></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- 左：行事曆 -->
+          <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="font-bold text-slate-800 text-base flex items-center gap-2"><i class="fa-regular fa-calendar text-sky-600"></i><span id="calendar-header-title"></span></h2>
+                <span class="text-xs text-slate-400">依據人事行政總處辦公日曆（可由管理員調整）</span>
+              </div>
+              <div class="flex items-center space-x-1">
+                <button data-action="cal-prev" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-600"><i class="fa-solid fa-chevron-left text-xs"></i></button>
+                <button data-action="cal-today" class="px-2 py-1 text-xs rounded-lg font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">今天</button>
+                <button data-action="cal-next" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-600"><i class="fa-solid fa-chevron-right text-xs"></i></button>
+              </div>
+            </div>
+            <div class="grid grid-cols-7 gap-1 text-center mb-2 text-xs font-semibold">
+              <span class="text-rose-500 py-1">日</span><span class="text-slate-600 py-1">一</span><span class="text-slate-600 py-1">二</span><span class="text-slate-600 py-1">三</span><span class="text-slate-600 py-1">四</span><span class="text-slate-600 py-1">五</span><span class="text-emerald-600 py-1">六</span>
+            </div>
+            <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 text-xs"></div>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between text-[11px] text-slate-500 gap-2">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-600"></span> 選中日</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> 有工時</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> 包含鎖定</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span> 例休/國定假日</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-500"></span> 補班日</span>
+            </div>
+            <div id="calendar-holiday-info" class="mt-3 p-2.5 bg-slate-50 rounded-xl text-xs text-slate-600 border border-slate-100 hidden"></div>
+            <div id="calendar-month-closed" class="mt-3 p-2.5 bg-violet-50 rounded-xl text-xs text-violet-800 border border-violet-200 hidden"></div>
+          </div>
+
+          <!-- 右：填報表單與明細 -->
+          <div class="lg:col-span-7 space-y-6">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div id="day-locked-banner" class="hidden mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs flex items-center gap-2">
+                <i class="fa-solid fa-lock text-amber-600 text-sm"></i><span id="day-locked-text"></span>
+              </div>
+              <div class="flex flex-wrap justify-between items-center gap-2 mb-4 pb-3 border-b border-slate-100">
+                <div class="flex items-center space-x-2">
+                  <span class="px-2.5 py-1 bg-sky-50 text-sky-700 font-semibold rounded-lg text-xs">工時填報</span>
+                  <span id="form-selected-date-badge" class="font-bold text-slate-900 text-sm"></span>
+                  <span id="form-roc-date" class="text-xs text-slate-500 font-medium"></span>
+                </div>
+                <div class="flex gap-1.5">
+                  <button data-action="copy-day" class="px-2.5 py-1.5 text-[11px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium"><i class="fa-regular fa-copy mr-1"></i>複製前一日</button>
+                  <button data-action="copy-week" class="px-2.5 py-1.5 text-[11px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium"><i class="fa-solid fa-clone mr-1"></i>複製上週到本週</button>
+                </div>
+              </div>
+
+              <form id="worklog-form" class="space-y-4" autocomplete="off">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label class="form-label">執行人員 <span class="text-rose-500">*</span></label>
+                    <select id="log-member" class="form-input"></select>
+                  </div>
+                  <div>
+                    <label class="form-label">工時性質</label>
+                    <select id="log-type" data-change="log-type" class="form-input">
+                      <option value="normal">正常上班</option>
+                      <option value="overtime">加班時數</option>
+                      <option value="leave">請假 / 補休（不需選專案）</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="log-project-fields" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label class="form-label">專案性質 <span class="text-rose-500">*</span></label>
+                    <select id="log-category" data-change="log-category" class="form-input">
+                      <option value="execution">執行案</option>
+                      <option value="bidding">備標案</option>
+                      <option value="other">其它工作 / 內部管理</option>
+                    </select>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="form-label">專案 / 工作項目 <span class="text-rose-500">*</span></label>
+                    <select id="log-project" class="form-input"></select>
+                  </div>
+                </div>
+                <div id="log-leave-hint" class="hidden p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600">
+                  <i class="fa-solid fa-umbrella-beach mr-1 text-slate-400"></i>請假 / 補休時數會自動歸類到「請假 / 補休」，不計入專案投入統計。
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label class="form-label">投入工時（小時） <span class="text-rose-500">*</span></label>
+                    <input type="number" id="log-hours" step="0.5" min="0.5" max="24" value="8" class="form-input">
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="form-label">工作備註說明</label>
+                    <input type="text" id="log-note" maxlength="500" placeholder="例如：啟動工作會議、資料盤點" class="form-input">
+                  </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                  <button type="reset" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-50">重設</button>
+                  <button type="submit" class="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5"><i class="fa-solid fa-plus"></i><span>儲存工時紀錄</span></button>
+                </div>
+              </form>
+            </div>
+
+            <!-- 當日 / 整週 -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                <div class="flex bg-slate-100 p-0.5 rounded-lg text-xs font-semibold">
+                  <button data-action="view-mode" data-mode="day" id="mode-day" class="mode-btn">當日明細</button>
+                  <button data-action="view-mode" data-mode="week" id="mode-week" class="mode-btn">整週檢視</button>
+                </div>
+                <span id="selected-date-total-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700"></span>
+              </div>
+              <div id="day-panel">
+                <h3 class="font-bold text-slate-800 text-sm mb-2" id="selected-date-summary-title"></h3>
+                <div id="selected-date-logs-container" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+              </div>
+              <div id="week-panel" class="hidden space-y-4">
+                <div class="flex items-center justify-between">
+                  <button data-action="week-prev" class="px-2 py-1 text-xs rounded-lg hover:bg-slate-100 text-slate-600"><i class="fa-solid fa-chevron-left mr-1"></i>上一週</button>
+                  <h3 class="font-bold text-slate-800 text-sm" id="week-title"></h3>
+                  <button data-action="week-next" class="px-2 py-1 text-xs rounded-lg hover:bg-slate-100 text-slate-600">下一週<i class="fa-solid fa-chevron-right ml-1"></i></button>
+                </div>
+                <div class="overflow-x-auto"><table class="w-full text-xs border-collapse" id="week-table"></table></div>
+                <div class="p-3 bg-sky-50/60 border border-sky-100 rounded-xl space-y-3">
+                  <p class="text-xs font-bold text-sky-900"><i class="fa-solid fa-table-cells mr-1"></i>整週快速填報（同一專案，逐日輸入時數；空白或 0 的日子不登記）</p>
+                  <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <select id="wk-type" data-change="wk-type" class="form-input">
+                      <option value="normal">正常上班</option><option value="overtime">加班</option><option value="leave">請假 / 補休</option>
+                    </select>
+                    <select id="wk-category" data-change="wk-category" class="form-input">
+                      <option value="execution">執行案</option><option value="bidding">備標案</option><option value="other">其它工作</option>
+                    </select>
+                    <select id="wk-project" class="form-input sm:col-span-2"></select>
+                  </div>
+                  <div class="grid grid-cols-7 gap-1.5" id="wk-hours"></div>
+                  <div class="flex gap-2">
+                    <input type="text" id="wk-note" maxlength="500" placeholder="備註（套用到每一天）" class="form-input flex-1">
+                    <button data-action="week-save" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold shrink-0"><i class="fa-solid fa-floppy-disk mr-1"></i>儲存整週</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ TAB 2：統計與審核 ============ -->
+      <section id="view-stats" class="space-y-6 hidden">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-wrap gap-3 items-end justify-between">
+            <div class="flex flex-wrap items-end gap-3">
+              <div><label class="filter-label">案件性質</label>
+                <select id="filter-category" data-change="stats" class="filter-input">
+                  <option value="all">全部性質</option><option value="execution">執行案</option><option value="bidding">備標案</option><option value="other">其它工作</option><option value="leave">請假/補休</option>
+                </select></div>
+              <div><label class="filter-label">人員</label><select id="filter-member" data-change="stats" class="filter-input"></select></div>
+              <div><label class="filter-label">專案</label><select id="filter-project" data-change="stats" class="filter-input max-w-[220px]"></select></div>
+              <div><label class="filter-label">月份</label><select id="filter-month" data-change="stats" class="filter-input"></select></div>
+              <div><label class="filter-label">審核狀態</label>
+                <select id="filter-lock-status" data-change="stats" class="filter-input">
+                  <option value="all">全部狀態</option><option value="unlocked">未鎖定（待審核）</option><option value="locked">已審核鎖定</option>
+                </select></div>
+            </div>
+            <button data-action="stats-reset" class="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-lg text-xs font-medium">重設條件</button>
+          </div>
+
+          <!-- 審核主管專區 -->
+          <div id="auditor-action-panel" class="hidden p-3.5 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-xl space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center space-x-2">
+                <span class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center"><i class="fa-solid fa-stamp"></i></span>
+                <div>
+                  <h4 class="text-xs font-bold text-amber-900">審核主管：批次鎖定 / 解鎖目前篩選結果</h4>
+                  <p class="text-[11px] text-amber-700">批次解鎖需重新進行 Google 驗證。已月結月份不受影響。</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button data-action="batch-lock" data-lock="1" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shadow"><i class="fa-solid fa-lock mr-1"></i>批次確認鎖定</button>
+                <button data-action="batch-lock" data-lock="0" class="px-3 py-2 bg-white hover:bg-slate-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-semibold"><i class="fa-solid fa-lock-open mr-1"></i>批次解鎖</button>
+              </div>
+            </div>
+            <div class="pt-3 border-t border-amber-200/70 flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold text-violet-900"><i class="fa-solid fa-calendar-check mr-1"></i>月結管理：</span>
+              <select id="close-month" data-change="close-month" class="filter-input"></select>
+              <span id="close-month-status" class="text-xs"></span>
+              <button data-action="month-close" class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-flag-checkered mr-1"></i>結算此月</button>
+              <button data-action="month-reopen" class="px-3 py-1.5 bg-white border border-violet-300 text-violet-800 rounded-lg text-xs font-semibold hover:bg-violet-50">取消月結</button>
+              <button data-action="month-report" class="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50"><i class="fa-solid fa-file-excel mr-1 text-emerald-600"></i>下載月結報表</button>
+            </div>
+          </div>
+
+          <!-- 報表匯出 -->
+          <div class="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold text-emerald-900"><i class="fa-solid fa-file-excel mr-1"></i>匯出 Excel 報表（同步歸檔至 Google Drive）</span>
+              <span class="text-[11px] text-emerald-700">期間：</span>
+              <select id="rpt-from" class="filter-input"></select><span class="text-xs text-emerald-700">至</span><select id="rpt-to" class="filter-input"></select>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="rpt-member" class="filter-input"></select>
+              <button data-action="report-person" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-user mr-1"></i>匯出個人報表</button>
+              <span class="mgr-only flex flex-wrap items-center gap-2">
+                <span class="w-px h-5 bg-emerald-200 mx-1"></span>
+                <select id="rpt-project" class="filter-input max-w-[240px]"></select>
+                <button data-action="report-project" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-folder mr-1"></i>匯出專案報表</button>
+                <span class="w-px h-5 bg-emerald-200 mx-1"></span>
+                <button data-action="report-batch" data-kind="person" class="px-3 py-1.5 bg-white border border-emerald-300 text-emerald-800 rounded-lg text-xs font-semibold hover:bg-emerald-100"><i class="fa-solid fa-file-zipper mr-1"></i>全體人員（ZIP）</button>
+                <button data-action="report-batch" data-kind="project" class="px-3 py-1.5 bg-white border border-emerald-300 text-emerald-800 rounded-lg text-xs font-semibold hover:bg-emerald-100"><i class="fa-solid fa-file-zipper mr-1"></i>全部專案（ZIP）</button>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <div><h3 class="font-bold text-slate-800 text-sm">專案投入工時排行（前 10 大）</h3><p class="text-xs text-slate-400">依目前篩選條件，不含請假</p></div>
+              <span class="text-xs px-2.5 py-1 bg-sky-50 text-sky-700 rounded-md font-semibold" id="stats-total-hours-label"></span>
+            </div>
+            <div class="relative flex-1 min-h-[280px]"><canvas id="chartProjects"></canvas></div>
+          </div>
+          <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+            <div class="mb-4"><h3 class="font-bold text-slate-800 text-sm">工時類別佔比</h3><p class="text-xs text-slate-400">執行案 / 備標案 / 其它工作 / 請假</p></div>
+            <div class="relative flex-1 min-h-[280px] flex items-center justify-center"><canvas id="chartCategory"></canvas></div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+            <div><h3 class="font-bold text-slate-800 text-sm">人員工時統計與鎖定匯總</h3><p class="text-xs text-slate-400">依目前篩選條件</p></div>
+            <span class="text-xs text-slate-500" id="stats-member-count-label"></span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead><tr class="border-b border-slate-200 bg-slate-100/70 text-slate-600 font-semibold">
+                <th class="py-3 px-4">人員姓名</th><th class="py-3 px-4">組別</th><th class="py-3 px-4 text-right">執行案</th><th class="py-3 px-4 text-right">備標案</th>
+                <th class="py-3 px-4 text-right">其它</th><th class="py-3 px-4 text-right">請假</th><th class="py-3 px-4 text-right font-bold text-sky-700">總工時</th>
+                <th class="py-3 px-4 text-center">已鎖定比例</th><th class="py-3 px-4 text-center">主管操作</th>
+              </tr></thead>
+              <tbody id="member-summary-tbody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+            <h3 class="font-bold text-slate-800 text-sm">工時詳細紀錄流水帳</h3>
+            <span class="text-xs text-slate-400">符合條件：<span id="filtered-record-count">0</span> 筆（最多顯示 500 筆）</span>
+          </div>
+          <div class="overflow-x-auto max-h-[28rem]">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-slate-100 text-slate-600 font-semibold z-10"><tr>
+                <th class="py-2.5 px-4">狀態</th><th class="py-2.5 px-4">日期（民國/西元）</th><th class="py-2.5 px-4">人員</th><th class="py-2.5 px-4">類別</th>
+                <th class="py-2.5 px-4">專案名稱</th><th class="py-2.5 px-4 text-right">工時</th><th class="py-2.5 px-4">性質</th><th class="py-2.5 px-4">工作備註</th><th class="py-2.5 px-4 text-center">審核 / 操作</th>
+              </tr></thead>
+              <tbody id="filtered-logs-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ TAB 3：專案庫 ============ -->
+      <section id="view-projects" class="space-y-6 hidden">
+        <div id="projects-permission-banner" class="hidden p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-3 text-amber-800 text-xs">
+          <i class="fa-solid fa-triangle-exclamation text-base text-amber-600"></i><span><b>檢視模式：</b>只有「專案管理員」可以新增、編輯或封存專案。</span>
+        </div>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div>
+            <h2 class="text-base font-bold text-slate-800"><span class="js-year"></span> 年 專案與工作項目庫</h2>
+            <p class="text-xs text-slate-500 mt-0.5">有工時紀錄的專案刪除時會自動改為「封存」，不再出現在填報選單，但保留歷史統計。</p>
+            <label class="inline-flex items-center gap-1.5 mt-2 text-xs text-slate-600"><input type="checkbox" id="show-archived" data-change="show-archived" class="rounded"> 顯示已封存專案</label>
+          </div>
+          <div class="admin-only hidden flex flex-wrap gap-2">
+            <button data-action="project-add" data-cat="bidding" class="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-plus mr-1"></i>新增備標案</button>
+            <button data-action="project-add" data-cat="execution" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-plus mr-1"></i>新增執行案</button>
+            <button data-action="project-add" data-cat="other" class="px-3 py-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-plus mr-1"></i>新增其它項目</button>
+            <button data-action="project-samples" class="px-3 py-2 border border-sky-300 text-sky-700 hover:bg-sky-50 rounded-lg text-xs font-semibold"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>載入參考範例</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="project-col"><div class="project-col-head"><div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-sky-500"></span><h3 class="font-bold text-sm">執行案名庫</h3></div><span id="badge-count-execution" class="text-xs bg-sky-50 text-sky-700 font-semibold px-2 py-0.5 rounded-full"></span></div><div id="list-execution-projects" class="project-list"></div></div>
+          <div class="project-col"><div class="project-col-head"><div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-amber-500"></span><h3 class="font-bold text-sm">備標案名庫</h3></div><span id="badge-count-bidding" class="text-xs bg-amber-50 text-amber-700 font-semibold px-2 py-0.5 rounded-full"></span></div><div id="list-bidding-projects" class="project-list"></div></div>
+          <div class="project-col"><div class="project-col-head"><div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-slate-500"></span><h3 class="font-bold text-sm">其它工作 / 內部管理</h3></div><span id="badge-count-other" class="text-xs bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded-full"></span></div><div id="list-other-projects" class="project-list"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ TAB 4：人員名冊 ============ -->
+      <section id="view-members" class="space-y-6 hidden">
+        <div id="members-permission-banner" class="hidden p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-3 text-amber-800 text-xs">
+          <i class="fa-solid fa-triangle-exclamation text-base text-amber-600"></i><span><b>檢視模式：</b>只有「專案管理員」可以建置或編輯同仁名冊。</span>
+        </div>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div>
+            <h2 class="text-base font-bold text-slate-800"><span class="js-year"></span> 年 同仁名冊與企業信箱綁定</h2>
+            <p class="text-xs text-slate-500 mt-0.5">只有登錄於名冊且狀態為「啟用」的 @3dmove.com.tw 帳號可以登入。新增、編輯、停用同仁需重新進行 Google 驗證。</p>
+          </div>
+          <div class="admin-only hidden"><button data-action="member-add" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-user-plus mr-1"></i>新增同仁帳號</button></div>
+        </div>
+        <div id="members-grid-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- ============ TAB 5：稽核與系統 ============ -->
+      <section id="view-system" class="space-y-6 hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-slate-800 text-sm"><i class="fa-solid fa-link mr-1 text-sky-600"></i>稽核紀錄完整性（雜湊鏈）</h3>
+              <button data-action="audit-verify" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold">立即驗證</button>
+            </div>
+            <p class="text-xs text-slate-500">每筆稽核紀錄都包含前一筆的雜湊值。若有人直接在 Google Sheet 修改、刪除或插入紀錄，驗證就會失敗。系統每天凌晨也會自動驗證並以 Email 通知管理員與審核主管。</p>
+            <div id="audit-verify-result" class="text-xs"></div>
+          </div>
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <h3 class="font-bold text-slate-800 text-sm"><i class="fa-solid fa-calendar-plus mr-1 text-emerald-600"></i>年度管理</h3>
+            <p class="text-xs text-slate-500">每年 12 月 1 日系統會自動建立隔年度資料庫，帶入啟用中的同仁與進行中的專案，共用權限比照前一年度。也可以由管理員提前手動建立。</p>
+            <div id="year-list" class="text-xs text-slate-600"></div>
+            <button data-action="year-create" class="admin-only hidden px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-plus mr-1"></i>立即建立下一年度</button>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-bold text-slate-800 text-sm"><i class="fa-regular fa-calendar-xmark mr-1 text-rose-500"></i><span class="js-year"></span> 年國定假日與補班日</h3>
+            <form id="holiday-form" class="admin-only hidden flex flex-wrap items-center gap-2">
+              <input type="date" id="hol-date" class="filter-input" required>
+              <input type="text" id="hol-name" maxlength="60" placeholder="節日名稱" class="filter-input" required>
+              <select id="hol-off" class="filter-input"><option value="1">放假</option><option value="0">補班日（需上班）</option></select>
+              <button type="submit" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold">新增 / 更新</button>
+            </form>
+          </div>
+          <div id="holiday-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap gap-2 justify-between items-center">
+            <h3 class="font-bold text-slate-800 text-sm"><i class="fa-solid fa-clipboard-list mr-1 text-slate-500"></i>系統操作稽核紀錄</h3>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="audit-action" class="filter-input">
+                <option value="">全部操作</option>
+                <option>LOGIN_SUCCESS</option><option>LOGIN_DENIED</option><option>PERMISSION_DENIED</option><option>CREATE_LOG</option><option>UPDATE_LOG</option>
+                <option>DELETE_LOG</option><option>COPY_LOGS</option><option>LOCK_LOGS</option><option>UNLOCK_LOGS</option><option>MONTH_CLOSE</option><option>MONTH_REOPEN</option>
+                <option>UPSERT_PROJECT</option><option>ARCHIVE_PROJECT</option><option>UPSERT_MEMBER</option><option>UPSERT_HOLIDAY</option><option>EXPORT_REPORT</option><option>YEAR_CREATED</option>
+              </select>
+              <input type="text" id="audit-actor" placeholder="操作者信箱" class="filter-input">
+              <button data-action="audit-load" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold">查詢</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-[32rem]">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-slate-100 text-slate-600 font-semibold"><tr>
+                <th class="py-2 px-3">時間</th><th class="py-2 px-3">操作者</th><th class="py-2 px-3">角色</th><th class="py-2 px-3">操作</th><th class="py-2 px-3">對象</th><th class="py-2 px-3">結果</th><th class="py-2 px-3">摘要</th><th class="py-2 px-3">雜湊</th>
+              </tr></thead>
+              <tbody id="audit-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================== Modals ===================== -->
+  <div id="project-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-4"><h3 id="modal-project-title" class="font-bold text-slate-800 text-base"></h3><button data-action="modal-close" data-target="project-modal" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+      <form id="project-form" class="space-y-4" autocomplete="off">
+        <input type="hidden" id="modal-project-category"><input type="hidden" id="modal-project-id">
+        <div><label class="form-label">專案代碼 / 編號（留白將自動編號）</label><input type="text" id="modal-project-code" maxlength="30" class="form-input font-mono"></div>
+        <div><label class="form-label">專案 / 工作項目全名 <span class="text-rose-500">*</span></label><input type="text" id="modal-project-name" maxlength="150" required class="form-input"></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-action="modal-close" data-target="project-modal" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-50">取消</button>
+          <button type="submit" class="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold">確認儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="member-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-4"><h3 id="member-modal-title" class="font-bold text-slate-800 text-base"></h3><button data-action="modal-close" data-target="member-modal" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+      <form id="member-form" class="space-y-4" autocomplete="off">
+        <input type="hidden" id="modal-member-id">
+        <div><label class="form-label">同仁真實姓名 <span class="text-rose-500">*</span></label><input type="text" id="modal-member-name" maxlength="50" required class="form-input"></div>
+        <div><label class="form-label">企業信箱 <span class="text-rose-500">*</span></label>
+          <div class="flex rounded-lg"><input type="text" id="modal-member-email-prefix" maxlength="64" required placeholder="信箱前綴（例：guanlin）" class="form-input rounded-r-none font-mono"><span class="inline-flex items-center px-3 rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 text-slate-600 text-xs font-mono">@3dmove.com.tw</span></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="form-label">組別代號</label><input type="text" id="modal-member-group" maxlength="30" placeholder="如：智、永、移、規" class="form-input"></div>
+          <div><label class="form-label">系統授權等級</label>
+            <select id="modal-member-role" class="form-input"><option value="staff">一般同仁（填報）</option><option value="admin">專案管理員（專案庫/名冊）</option><option value="auditor">審核主管（統計/鎖定/月結）</option></select></div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-action="modal-close" data-target="member-modal" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-50">取消</button>
+          <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold">儲存名冊</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="edit-log-modal" class="modal hidden">
+    <div class="modal-card max-w-lg">
+      <div class="flex justify-between items-center mb-4"><h3 class="font-bold text-slate-800 text-base">修改工時紀錄</h3><button data-action="modal-close" data-target="edit-log-modal" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+      <div id="edit-log-locked-note" class="hidden mb-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800"><i class="fa-solid fa-lock mr-1"></i>此筆已審核鎖定。您以審核主管身分直接修改，修改前後內容將完整寫入稽核紀錄。</div>
+      <form id="edit-log-form" class="space-y-3" autocomplete="off">
+        <input type="hidden" id="edit-log-id">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="form-label">日期</label><input type="date" id="edit-log-date" class="form-input" required></div>
+          <div><label class="form-label">執行人員</label><select id="edit-log-member" class="form-input"></select></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="form-label">工時性質</label><select id="edit-log-type" data-change="edit-type" class="form-input"><option value="normal">正常上班</option><option value="overtime">加班</option><option value="leave">請假 / 補休</option></select></div>
+          <div><label class="form-label">工時（小時）</label><input type="number" id="edit-log-hours" step="0.5" min="0.5" max="24" class="form-input" required></div>
+        </div>
+        <div id="edit-log-project-fields" class="grid grid-cols-3 gap-3">
+          <div><label class="form-label">專案性質</label><select id="edit-log-category" data-change="edit-category" class="form-input"><option value="execution">執行案</option><option value="bidding">備標案</option><option value="other">其它工作</option></select></div>
+          <div class="col-span-2"><label class="form-label">專案</label><select id="edit-log-project" class="form-input"></select></div>
+        </div>
+        <div><label class="form-label">工作備註</label><input type="text" id="edit-log-note" maxlength="500" class="form-input"></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-action="modal-close" data-target="edit-log-modal" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-50">取消</button>
+          <button type="submit" class="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold">儲存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="reauth-modal" class="modal hidden">
+    <div class="modal-card text-center">
+      <div class="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl mx-auto flex items-center justify-center text-xl mb-3 border border-amber-100"><i class="fa-solid fa-user-shield"></i></div>
+      <h3 class="font-bold text-slate-800 text-base">請再次驗證 Google 身分</h3>
+      <p id="reauth-reason" class="text-xs text-slate-500 mt-2"></p>
+      <div class="flex justify-center my-5 min-h-[44px]"><div id="gsi-reauth-btn"></div></div>
+      <button data-action="reauth-cancel" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-50">取消操作</button>
+    </div>
+  </div>
+
+  <div id="confirm-modal" class="modal hidden z-[60]">
+    <div class="modal-card">
+      <h3 id="confirm-title" class="font-bold text-slate-800 text-base mb-2"></h3>
+      <p id="confirm-message" class="text-sm text-slate-600 whitespace-pre-line"></p>
+      <div id="confirm-input-wrap" class="hidden mt-3"><label id="confirm-input-label" class="form-label"></label><input type="text" id="confirm-input" maxlength="300" class="form-input"></div>
+      <div class="flex justify-end gap-2 mt-5">
+        <button id="confirm-cancel" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-50">取消</button>
+        <button id="confirm-ok"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading-overlay" class="hidden fixed inset-0 bg-slate-900/30 backdrop-blur-[1px] z-[70] flex items-center justify-center">
+    <div class="bg-white rounded-2xl shadow-xl px-6 py-4 flex items-center gap-3 text-sm text-slate-700">
+      <i class="fa-solid fa-circle-notch fa-spin text-sky-600 text-lg"></i><span id="loading-text">處理中…</span>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-6 right-6 z-[80] transform translate-y-24 opacity-0 transition-all duration-300 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center space-x-2 text-sm max-w-md">
+    <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i><span id="toast-msg"></span>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/crypto.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/log.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/manage.js"></script>
+</body>
+</html>

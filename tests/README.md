@@ -1,0 +1,8 @@
+# 自動測試（開發用，不需部署）
+
+需要 Node.js 18 以上。在專案根目錄執行：
+
+```
+node tests/crypto.test.js   # 後端 AES-GCM / DH 與瀏覽器 Web Crypto 互通測試
+node tests/e2e.test.js      # 以模擬的 Google 服務跑完整流程：登入拒絕、加密、防重放、權限、鎖定、月結、報表、雜湊鏈竄改偵測、跨年度
+```

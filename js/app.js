@@ -1,0 +1,227 @@
+/**
+ * app.js — 應用程式狀態、資料載入、角色介面控制與事件委派
+ * （CSP 禁止 inline onclick，所有互動都以 data-action / data-change 委派處理）
+ */
+(function () {
+  'use strict';
+  const { $, esc } = U;
+
+  const state = {
+    year: null, years: [], defaultYear: null, user: null,
+    members: [], projects: [], holidays: {}, monthClose: {}, logs: [],
+    selectedDate: null, calMonth: 0, viewMode: 'day', weekStart: null, tab: 'log'
+  };
+
+  const actions = {};   // data-action="xxx"
+  const changes = {};   // data-change="xxx"
+  const forms = {};     // <form id="xxx">
+
+  // ---------- 角色與查詢工具 ----------
+  const role = () => (state.user ? state.user.role : 'staff');
+  const isAdmin = () => role() === 'admin';
+  const isAuditor = () => role() === 'auditor';
+  const isStaff = () => role() === 'staff';
+  const canProxy = () => isAdmin() || isAuditor();
+  const memberById = (id) => state.members.find(m => m.id === id);
+  const projectById = (id) => state.projects.find(p => p.id === id);
+  const CAT_LABEL = { execution: '執行案', bidding: '備標案', other: '其它工作', leave: '請假/補休' };
+  const TYPE_LABEL = { normal: '正常', overtime: '加班', leave: '請假' };
+  const ROLE_LABEL = { admin: '專案管理員', auditor: '審核主管', staff: '一般同仁' };
+
+  function isOffDay(date) {
+    if (state.holidays[date]) return state.holidays[date].off;
+    const w = U.dow(date); return w === 0 || w === 6;
+  }
+  function isMakeupDay(date) { return state.holidays[date] && !state.holidays[date].off; }
+  function isMonthClosed(date) { const m = state.monthClose[date.slice(0, 7)]; return !!(m && m.status === 'Closed'); }
+  function dayLocked(memberId, date) { return state.logs.some(l => l.m === memberId && l.d === date && l.l); }
+
+  /** 前端預先判斷（後端仍會再強制檢查一次） */
+  function canWriteDay(memberId, date) {
+    if (isMonthClosed(date)) return { ok: false, reason: date.slice(0, 7) + ' 已月結，需由審核主管取消月結後才能異動。' };
+    if (isStaff() && memberId !== state.user.memberId) return { ok: false, reason: '一般同仁僅能操作本人工時。' };
+    if (!isAuditor() && dayLocked(memberId, date)) return { ok: false, reason: '此日已有主管審核鎖定之工時，未經主管解鎖前不得異動。' };
+    return { ok: true };
+  }
+
+  // ---------- 載入與重設 ----------
+  async function start() {
+    await load(null);
+  }
+
+  async function load(year) {
+    const prevSelected = state.selectedDate;
+    const data = await Api.call('init.bootstrap', year ? { year } : {}, { loadingText: '正在載入資料…' });
+    Auth.notePing();
+    state.year = data.year;
+    state.years = data.years;
+    state.defaultYear = data.defaultYear;
+    state.user = data.user;
+    state.members = data.members;
+    state.projects = data.projects;
+    state.holidays = {};
+    data.holidays.forEach(h => { state.holidays[h.date] = { name: h.name, off: h.off }; });
+    state.monthClose = {};
+    data.monthClose.forEach(c => { state.monthClose[c.month] = c; });
+    state.logs = data.worklogs;
+
+    if (!prevSelected || prevSelected.slice(0, 4) !== String(state.year)) {
+      const today = U.todayStr();
+      state.selectedDate = today.slice(0, 4) === String(state.year) ? today : firstWorkday(state.year);
+    }
+    state.calMonth = Number(state.selectedDate.slice(5, 7)) - 1;
+    state.weekStart = U.mondayOf(state.selectedDate);
+    renderAll();
+  }
+
+  function firstWorkday(year) {
+    let d = `${year}-01-01`;
+    for (let i = 0; i < 14 && isOffDay(d); i++) d = U.addDays(d, 1);
+    return d;
+  }
+
+  function reset() {
+    Object.assign(state, { year: null, years: [], user: null, members: [], projects: [], holidays: {}, monthClose: {}, logs: [], selectedDate: null });
+    if (window.Stats) Stats.destroyCharts();
+  }
+
+  // ---------- 狀態變更（API 成功後更新本地資料） ----------
+  function applyCreated(list) { state.logs = list.concat(state.logs); }
+  function applyUpdated(log) { state.logs = state.logs.map(l => (l.id === log.id ? log : l)); }
+  function applyDeleted(id) { state.logs = state.logs.filter(l => l.id !== id); }
+  function applyLock(ids, locked, by, at) {
+    const set = new Set(ids);
+    state.logs.forEach(l => { if (set.has(l.id)) { l.l = locked ? 1 : 0; l.lb = locked ? by : ''; l.la = locked ? at : ''; } });
+  }
+
+  function refreshViews() {
+    Log.render();
+    if (state.tab === 'stats') Stats.render();
+    Manage.renderMembers();
+    updateIndicators();
+  }
+
+  // ---------- 畫面 ----------
+  function renderAll() {
+    delete $('audit-tbody').dataset.loaded;
+    syncRoleUI();
+    $('title-year').textContent = state.year;
+    $('title-roc').textContent = `民國 ${state.year - 1911} 年度`;
+    document.querySelectorAll('.js-year').forEach(el => { el.textContent = state.year; });
+    $('year-select').innerHTML = state.years.map(y => `<option value="${y}" ${y === state.year ? 'selected' : ''}>${y}（民國${y - 1911}）</option>`).join('');
+    Log.init();
+    Stats.populateFilters();
+    Manage.render();
+    updateIndicators();
+    checkSetupGuidance();
+    switchTab(state.tab);
+  }
+
+  function syncRoleUI() {
+    const u = state.user;
+    $('current-auth-badge').textContent = `${u.name}（${u.email}）`;
+    const pill = $('user-role-pill');
+    pill.textContent = ROLE_LABEL[u.role];
+    pill.className = 'px-2 py-0.5 rounded text-[10px] font-bold border ' +
+      (u.role === 'admin' ? 'bg-sky-900 text-sky-200 border-sky-700' : u.role === 'auditor' ? 'bg-amber-900 text-amber-200 border-amber-700' : 'bg-slate-800 text-slate-300 border-slate-700');
+    document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin()));
+    document.querySelectorAll('.mgr-only').forEach(el => el.classList.toggle('hidden', !canProxy()));
+    $('projects-permission-banner').classList.toggle('hidden', isAdmin());
+    $('members-permission-banner').classList.toggle('hidden', isAdmin());
+    $('auditor-action-panel').classList.toggle('hidden', !isAuditor());
+    $('tabBtn-system').classList.toggle('hidden', isStaff());
+    $('log-member').disabled = isStaff();
+  }
+
+  function updateIndicators() {
+    const sel = state.selectedDate;
+    const scope = isStaff() ? state.logs : state.logs;
+    const dayH = scope.filter(l => l.d === sel).reduce((s, l) => s + l.h, 0);
+    const ym = sel.slice(0, 7);
+    const monH = scope.filter(l => l.d.slice(0, 7) === ym).reduce((s, l) => s + l.h, 0);
+    const locked = scope.filter(l => l.l).length;
+    $('indicator-today-hours').innerHTML = `${U.fmtH(dayH)} <span class="text-xs font-normal text-slate-400">hr</span>`;
+    $('indicator-month-hours').innerHTML = `${U.fmtH(monH)} <span class="text-xs font-normal text-slate-400">hr</span>`;
+    $('indicator-locked-count').innerHTML = `${locked} <span class="text-xs font-normal text-slate-400">筆</span>`;
+    $('indicator-unlocked-count').innerHTML = `${scope.length - locked} <span class="text-xs font-normal text-slate-400">筆</span>`;
+  }
+
+  function checkSetupGuidance() {
+    const banner = $('setup-guidance-banner');
+    const active = state.projects.filter(p => p.status === 'Active').length;
+    const show = isAdmin() && (active === 0 || state.members.length <= 1);
+    banner.classList.toggle('hidden', !show);
+    if (show) $('setup-guidance-text').textContent =
+      `目前 ${state.year} 年度專案庫有 ${active} 件進行中專案、人員名冊有 ${state.members.length} 位。請先建立專案庫與同仁名冊。`;
+  }
+
+  function switchTab(tab) {
+    if (tab === 'system' && isStaff()) tab = 'log';
+    state.tab = tab;
+    ['log', 'stats', 'projects', 'members', 'system'].forEach(t => {
+      $(`view-${t}`).classList.toggle('hidden', t !== tab);
+      $(`tabBtn-${t}`).classList.toggle('active', t === tab);
+    });
+    if (tab === 'stats') setTimeout(() => Stats.render(), 30);
+    if (tab === 'system') Manage.renderSystem();
+  }
+
+  // ---------- 錯誤處理 ----------
+  function handleError(err) {
+    if (!err) return;
+    if (err.code === 401) return; // 已導回登入畫面
+    U.toast(err.message || '操作失敗', false);
+  }
+
+  /** 包裝 action：自動捕捉錯誤 */
+  function guarded(fn) {
+    return async (...args) => { try { await fn(...args); } catch (e) { handleError(e); } };
+  }
+
+  // ---------- 事件委派 ----------
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const fn = actions[el.dataset.action];
+    if (fn) { e.preventDefault(); guarded(fn)(el, e); }
+  });
+  document.addEventListener('change', (e) => {
+    const el = e.target.closest('[data-change]');
+    if (!el) return;
+    const fn = changes[el.dataset.change];
+    if (fn) guarded(fn)(el, e);
+  });
+  document.addEventListener('submit', (e) => {
+    const fn = forms[e.target.id];
+    if (fn) { e.preventDefault(); guarded(fn)(e.target, e); }
+  });
+
+  Object.assign(actions, {
+    tab: (el) => switchTab(el.dataset.tab),
+    logout: async () => {
+      if (await U.confirmDialog({ title: '登出', message: '確定要登出工時系統嗎？', okText: '登出' })) Auth.logout(false);
+    },
+    refresh: async () => { await load(state.year); U.toast('已載入最新資料'); },
+    'modal-close': (el) => $(el.dataset.target).classList.add('hidden'),
+    'reauth-cancel': () => Auth.cancelReauth()
+  });
+  changes['switch-year'] = async (el) => { await load(Number(el.value)); U.toast(`已切換至 ${state.year} 年度`); };
+
+  // 切回分頁時若資料已久未更新，自動重新整理
+  let lastLoad = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Api.hasSession() && state.year && Date.now() - lastLoad > 5 * 60000) {
+      lastLoad = Date.now();
+      load(state.year).catch(handleError);
+    }
+  });
+
+  window.App = {
+    state, actions, changes, forms, start, load, reset, switchTab, refreshViews, updateIndicators, checkSetupGuidance,
+    applyCreated, applyUpdated, applyDeleted, applyLock, handleError,
+    isAdmin, isAuditor, isStaff, canProxy, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay,
+    CAT_LABEL, TYPE_LABEL, ROLE_LABEL, esc
+  };
+
+  window.addEventListener('DOMContentLoaded', () => Auth.init());
+})();
