@@ -1,4 +1,4 @@
-# 3D MOVE｜專案工時管理與審核鎖定系統
+# 三維工程顧問股份有限公司（3D MOVE）｜專案工時管理與審核鎖定系統
 
 GitHub Pages 前端 ＋ Google Apps Script 後端 API ＋ Google Sheet 資料庫 ＋ Google Drive 歸檔。
 僅限 `@3dmove.com.tw` 公司帳號、且登錄於人員名冊者使用。
