@@ -10,8 +10,10 @@ Vercel 前端（https://3dmove-timesheet.vercel.app）＋ Google Apps Script 後
 - **登入**：Google Workspace 單一登入，後端驗證網域與名冊；閒置 30 分鐘自動登出
 - **工時填報**：月曆、單日填報、**整週檢視與整週快速填報**、**複製前一日 / 複製上週**；選「請假/補休」時自動歸類，不需選專案
 - **防呆**：0.5～24 小時、步進 0.5、單日累計 ≤ 24 小時；鎖定日禁止同仁與管理員異動
-- **審核**：主管單筆 / 單人 / 批次鎖定與解鎖；主管可直接修改已鎖定工時（記錄修改前後值）
-- **月結**：主管結算某月 → 整月鎖定並產出 Excel 結算報表；需「取消月結」才能再異動
+- **角色**：系統管理員（全權）、部門主管（本人填報＋唯讀檢閱管轄部門統計）、一般同仁（本人填報＋本人報表）
+- **部門**：部門管理（新增 / 改名 / 停用），同仁指定所屬部門，部門主管可管轄多個部門
+- **審核**：系統管理員單筆 / 單人 / 批次鎖定與解鎖，可直接修改已鎖定工時（記錄修改前後值）
+- **月結**：系統管理員結算某月 → 整月鎖定並產出 Excel 結算報表；需「取消月結」才能再異動
 - **報表**：**個別人員**、**個別專案** Excel 報表（摘要、月份樞紐 / 人員投入、月度趨勢、明細），也可批次匯出全體人員或全部專案 ZIP，並同步歸檔到 Drive
 - **統計**：專案投入前 10 大、類別佔比、人員匯總、流水帳，多條件篩選
 - **管理**：專案庫（自動編號、有工時自動改封存）、人員名冊（至少保留一位管理員）、國定假日與補班日
@@ -47,16 +49,16 @@ Vercel 前端（https://3dmove-timesheet.vercel.app）＋ Google Apps Script 後
 
 ## 角色權限
 
-| 功能 | 管理員 admin | 審核主管 auditor | 一般同仁 staff |
+| 功能 | 系統管理員 admin | 部門主管 auditor | 一般同仁 staff |
 |---|---|---|---|
-| 填報 / 修改 / 刪除未鎖定工時 | ✅（可代填） | ✅（可代填） | ✅ 僅本人 |
-| 修改已鎖定工時 | ❌ | ✅ 直接修改 | ❌ |
-| 鎖定 / 解鎖、月結 | ❌ | ✅ | ❌ |
-| 個人報表 | ✅ 任何人 | ✅ 任何人 | ✅ 僅本人 |
-| 專案報表、批次 ZIP | ✅ | ✅ | ❌ |
-| 專案庫、名冊、假日維護 | ✅ | 唯讀 | 唯讀 |
-| 稽核紀錄、雜湊鏈驗證 | ✅ | ✅ | ❌ |
-| 建立下一年度 | ✅ | ❌ | ❌ |
+| 填報 / 修改 / 刪除本人未鎖定工時 | ✅ | ✅ | ✅ |
+| 代填 / 修改他人工時、修改已鎖定工時 | ✅ | ❌ | ❌ |
+| 下載本人 Excel 工時報表 | ✅ | ✅ | ✅ |
+| 檢閱工時統計 | ✅ 全公司 | ✅ **唯讀，限管轄部門**（可多個） | ❌ |
+| 鎖定 / 解鎖、月結 | ✅ | ❌ | ❌ |
+| 他人個人報表、專案報表、批次 ZIP、月結報表 | ✅ | ❌ | ❌ |
+| 專案庫、人員名冊、部門管理、國定假日 | ✅ | ❌ | ❌ |
+| 稽核紀錄、雜湊鏈驗證、建立下一年度 | ✅ | ❌ | ❌ |
 
 ## API 端點
 
@@ -66,7 +68,7 @@ Vercel 前端（https://3dmove-timesheet.vercel.app）＋ Google Apps Script 後
 `worklog.create` `worklog.update` `worklog.delete` `worklog.copy` `worklog.setLock`
 `month.close` `month.reopen`
 `project.upsert` `project.archive` `project.restore` `project.samples`
-`member.upsert` `member.disable` `holiday.upsert` `holiday.delete`
+`member.upsert` `member.disable` `dept.upsert` `dept.status` `holiday.upsert` `holiday.delete`
 `audit.list` `audit.verify`
 `report.person` `report.project` `report.batch` `report.monthClose`
 `year.createNext`

@@ -75,6 +75,8 @@
                 <span class="text-[10px] px-2 py-0.5 rounded font-bold ${badge[m.role]}">${esc(App.ROLE_LABEL[m.role])}</span>
                 ${disabled ? '<span class="text-[10px] px-2 py-0.5 rounded bg-slate-200 text-slate-600">已停用</span>' : ''}${self ? '<span class="text-[10px] text-sky-600">（您）</span>' : ''}</div>
               <p class="text-[11px] font-mono text-slate-500 mt-0.5 truncate"><i class="fa-solid fa-envelope text-slate-400 text-[10px] mr-1"></i>${esc(m.email)}</p>
+              <p class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid fa-building text-slate-400 text-[10px] mr-1"></i>${esc(m.dept || '（未設定部門）')}</p>
+              ${m.role === 'auditor' ? `<p class="text-[11px] text-sky-700 mt-0.5"><i class="fa-solid fa-eye text-[10px] mr-1"></i>管轄：${esc((m.managed || []).join('、') || m.dept)}</p>` : ''}
             </div>
           </div>${ops}
         </div>
@@ -89,11 +91,49 @@
     $('modal-member-id').value = m ? m.id : '';
     $('modal-member-name').value = m ? m.name : '';
     $('modal-member-email-prefix').value = m ? m.email.replace('@3dmove.com.tw', '') : '';
-    $('modal-member-group').value = m ? m.dept : '';
+    const active = S().departments.filter(d => d.status === 'Active').map(d => d.name);
+    const opts = active.slice();
+    if (m && m.dept && !opts.includes(m.dept)) opts.push(m.dept);
+    $('modal-member-group').innerHTML = opts.length
+      ? '<option value="">請選擇部門</option>' + opts.map(n => `<option value="${esc(n)}">${esc(n)}${active.includes(n) ? '' : '（已停用）'}</option>`).join('')
+      : '<option value="">（尚無部門，請先在「部門管理」新增）</option>';
+    $('modal-member-group').value = m ? (m.dept || '') : '';
     $('modal-member-role').value = m ? m.role : 'staff';
+    const managed = m && m.managed && m.managed.length ? m.managed : (m && m.dept ? [m.dept] : []);
+    $('modal-member-managed').innerHTML = active.length ? active.map(n =>
+      `<label class="inline-flex items-center gap-1.5"><input type="checkbox" class="rounded managed-cb" value="${esc(n)}" ${managed.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('')
+      : '<span class="text-slate-500">尚無部門</span>';
+    toggleManaged();
     $('member-modal-title').textContent = m ? `編輯「${m.name}」帳號與權限` : `建立 ${S().year} 同仁與綁定企業帳號`;
     $('member-modal').classList.remove('hidden');
     $('modal-member-name').focus();
+  }
+
+  function toggleManaged() {
+    $('modal-member-managed-wrap').classList.toggle('hidden', $('modal-member-role').value !== 'auditor');
+  }
+
+  // ---------- 部門管理 ----------
+  function renderDepts() {
+    const box = $('dept-list');
+    if (!S().departments.length) { box.innerHTML = '<p class="col-span-full text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">尚未建立任何部門，請先新增部門，再到名冊為同仁指定所屬部門。</p>'; return; }
+    box.innerHTML = S().departments.map(d => {
+      const members = S().members.filter(m => m.dept === d.name);
+      const mgrs = S().members.filter(m => m.role === 'auditor' && (m.managed || []).includes(d.name));
+      const off = d.status !== 'Active';
+      return `<div class="p-2.5 rounded-xl border text-xs ${off ? 'border-dashed border-slate-300 bg-slate-50 opacity-70' : 'border-slate-200 bg-slate-50'}">
+        <div class="flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-800 truncate">${esc(d.name)}${off ? ' <span class="text-[10px] font-normal text-slate-500">已停用</span>' : ''}</span>
+          ${App.isAdmin() ? `<span class="flex shrink-0">
+            <button data-action="dept-rename" data-id="${esc(d.id)}" title="重新命名" class="px-1 text-slate-400 hover:text-sky-600"><i class="fa-regular fa-pen-to-square"></i></button>
+            <button data-action="dept-status" data-id="${esc(d.id)}" data-op="${off ? 'enable' : 'disable'}" title="${off ? '啟用' : '停用'}" class="px-1 text-slate-400 hover:text-amber-600"><i class="fa-solid ${off ? 'fa-toggle-off' : 'fa-toggle-on'}"></i></button>
+            ${members.length || mgrs.length ? '' : `<button data-action="dept-status" data-id="${esc(d.id)}" data-op="delete" title="刪除" class="px-1 text-slate-400 hover:text-rose-600"><i class="fa-regular fa-trash-can"></i></button>`}
+          </span>` : ''}
+        </div>
+        <p class="text-slate-500 mt-1">同仁 ${members.length} 位</p>
+        <p class="text-sky-700 mt-0.5 truncate">主管：${mgrs.length ? esc(mgrs.map(m => m.name).join('、')) : '<span class="text-slate-400">未指定</span>'}</p>
+      </div>`;
+    }).join('');
   }
 
   // ---------- 稽核與系統 ----------
@@ -134,7 +174,7 @@
       : '<tr><td colspan="8" class="py-6 text-center text-slate-400">查無紀錄</td></tr>';
   }
 
-  function render() { renderProjects(); renderMembers(); if (S().tab === 'system') renderSystem(); }
+  function render() { renderProjects(); renderMembers(); renderDepts(); if (S().tab === 'system') renderSystem(); }
 
   // ---------- 動作 ----------
   Object.assign(App.actions, {
@@ -197,6 +237,41 @@
   });
 
   App.changes['show-archived'] = () => renderProjects();
+  App.changes['member-role'] = () => toggleManaged();
+
+  App.forms['dept-form'] = async () => {
+    const res = await Api.call('dept.upsert', { name: $('dept-name').value.trim() });
+    S().departments.push(res.dept);
+    $('dept-name').value = '';
+    renderDepts(); Stats.populateFilters(); U.toast(res.message);
+  };
+
+  Object.assign(App.actions, {
+    'dept-rename': async (el) => {
+      const d = S().departments.find(x => x.id === el.dataset.id); if (!d) return;
+      const name = await U.confirmDialog({ title: '重新命名部門', message: `目前名稱：${d.name}\n改名後，屬於此部門的同仁與管轄此部門的主管會一併更新。`,
+        okText: '儲存', input: { label: '新的部門名稱', placeholder: d.name, required: true } });
+      if (!name || name === d.name) return;
+      const res = await Api.call('dept.upsert', { deptId: d.id, name });
+      const old = res.renamedFrom;
+      d.name = res.dept.name;
+      S().members.forEach(m => {
+        if (m.dept === old) m.dept = d.name;
+        if (m.managed) m.managed = m.managed.map(x => (x === old ? d.name : x));
+      });
+      if (S().user.managedDepts) S().user.managedDepts = S().user.managedDepts.map(x => (x === old ? d.name : x));
+      renderDepts(); renderMembers(); Stats.populateFilters(); U.toast(res.message);
+    },
+    'dept-status': async (el) => {
+      const d = S().departments.find(x => x.id === el.dataset.id); if (!d) return;
+      const op = el.dataset.op, label = { disable: '停用', enable: '啟用', delete: '刪除' }[op];
+      if (op !== 'enable' && !(await U.confirmDialog({ title: label + '部門', danger: true, okText: label,
+        message: `確定${label}部門「${d.name}」？` + (op === 'disable' ? '\n停用後，新增或編輯同仁時不能再選這個部門；既有同仁不受影響。' : '') }))) return;
+      const res = await Api.call('dept.status', { deptId: d.id, action: op });
+      if (res.status === 'Deleted') S().departments = S().departments.filter(x => x.id !== d.id); else d.status = res.status;
+      renderDepts(); U.toast(res.message);
+    }
+  });
 
   App.forms['project-form'] = async () => {
     const data = { projectId: $('modal-project-id').value || undefined, category: $('modal-project-category').value,
@@ -210,15 +285,17 @@
 
   App.forms['member-form'] = async () => {
     const data = { memberId: $('modal-member-id').value || undefined, name: $('modal-member-name').value.trim(),
-      emailPrefix: $('modal-member-email-prefix').value.trim().toLowerCase(), department: $('modal-member-group').value.trim(),
-      role: $('modal-member-role').value };
+      emailPrefix: $('modal-member-email-prefix').value.trim().toLowerCase(), department: $('modal-member-group').value,
+      role: $('modal-member-role').value,
+      managedDepts: [...document.querySelectorAll('.managed-cb:checked')].map(cb => cb.value) };
+    if (!data.department) { U.toast('請選擇所屬部門（若沒有部門，請先在「部門管理」新增）', false); return; }
     const res = await Api.call('member.upsert', data);
     const i = S().members.findIndex(x => x.id === res.member.id);
     if (i >= 0) S().members[i] = res.member; else S().members.push(res.member);
     if (data.memberId) S().logs.forEach(l => { if (l.m === res.member.id) l.mn = res.member.name; });
     $('member-modal').classList.add('hidden');
     if (res.member.id === S().user.memberId && res.member.role !== S().user.role) { await App.load(S().year); }
-    else { Log.init(); Stats.populateFilters(); renderMembers(); App.checkSetupGuidance(); }
+    else { Log.init(); Stats.populateFilters(); renderMembers(); renderDepts(); App.checkSetupGuidance(); }
     U.toast(res.message);
   };
 
@@ -230,5 +307,5 @@
     renderHolidays(); Log.render(); U.toast(res.message);
   };
 
-  window.Manage = { render, renderMembers, renderProjects, renderSystem };
+  window.Manage = { render, renderMembers, renderProjects, renderSystem, renderDepts };
 })();

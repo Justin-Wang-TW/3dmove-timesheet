@@ -8,7 +8,7 @@
 
   /** 目前檢視的人員：一般同仁固定本人；管理員/主管依表單選擇 */
   function viewMemberId() {
-    if (App.isStaff()) return S().user.memberId;
+    if (!App.isAdmin()) return S().user.memberId;
     return $('log-member').value || S().user.memberId;
   }
   function memberLogs(date) { const id = viewMemberId(); return S().logs.filter(l => l.m === id && (!date || l.d === date)); }
@@ -20,8 +20,10 @@
   }
 
   function memberOptions(selectedId) {
-    const list = App.isStaff() ? S().members : S().members.filter(m => m.status === 'Active' || m.id === selectedId);
-    return list.map(m => `<option value="${esc(m.id)}" ${m.id === selectedId ? 'selected' : ''}>${esc(m.name)}（${esc(m.dept)}組）</option>`).join('');
+    // 只有系統管理員可代填；其他角色只會看到本人
+    const list = App.isAdmin() ? S().members.filter(m => m.status === 'Active' || m.id === selectedId)
+                               : S().members.filter(m => m.id === S().user.memberId);
+    return list.map(m => `<option value="${esc(m.id)}" ${m.id === selectedId ? 'selected' : ''}>${esc(m.name)}（${esc(m.dept)}）</option>`).join('');
   }
 
   function init() {
@@ -34,6 +36,14 @@
     updateProjectSelect('wk-category', 'wk-project');
     toggleLeave('log-type', 'log-project-fields', 'log-leave-hint');
     toggleLeave('wk-type', null, null);
+    // 「下載我的工時報表」月份選單
+    const months = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1} 月</option>`).join('');
+    if (!$('my-rpt-from').options.length) {
+      $('my-rpt-from').innerHTML = months; $('my-rpt-to').innerHTML = months;
+      const t = U.todayStr();
+      $('my-rpt-from').value = '1';
+      $('my-rpt-to').value = t.slice(0, 4) === String(S().year) ? String(Number(t.slice(5, 7))) : '12';
+    }
     setMode(S().viewMode);
     render();
   }
@@ -115,7 +125,7 @@
     const w = App.canWriteDay(mid, ds);
     const banner = $('day-locked-banner');
     banner.classList.toggle('hidden', w.ok && !logs.some(l => l.l));
-    $('day-locked-text').textContent = !w.ok ? w.reason : '此日部分工時已審核鎖定；您以審核主管身分仍可直接修改，所有修改都會寫入稽核紀錄。';
+    $('day-locked-text').textContent = !w.ok ? w.reason : '此日部分工時已審核鎖定；您以系統管理員身分仍可直接修改，所有修改都會寫入稽核紀錄。';
 
     if (!logs.length) {
       $('selected-date-logs-container').innerHTML = `<div class="py-8 text-center text-slate-400 text-xs"><i class="fa-regular fa-clipboard text-2xl mb-2 opacity-50"></i><p>此日尚無工時登記，可填寫上方表單送出。</p></div>`;
@@ -132,10 +142,10 @@
   function actionButtons(l) {
     const w = App.canWriteDay(l.m, l.d);
     const parts = [];
-    if (App.isAuditor() && !App.isMonthClosed(l.d)) {
+    if (App.isAdmin() && !App.isMonthClosed(l.d)) {
       parts.push(`<button data-action="log-lock" data-id="${esc(l.id)}" data-lock="${l.l ? 0 : 1}" class="px-2 py-1 text-[11px] rounded ${l.l ? 'bg-white border border-amber-300 text-amber-700 hover:bg-amber-50' : 'bg-amber-600 text-white hover:bg-amber-700'}">${l.l ? '<i class="fa-solid fa-unlock mr-1"></i>解鎖' : '<i class="fa-solid fa-lock mr-1"></i>鎖定'}</button>`);
     }
-    if (w.ok && (!l.l || App.isAuditor())) {
+    if (w.ok && (!l.l || App.isAdmin())) {
       parts.push(`<button data-action="log-edit" data-id="${esc(l.id)}" title="修改" class="w-7 h-7 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50"><i class="fa-regular fa-pen-to-square text-xs"></i></button>`);
       parts.push(`<button data-action="log-delete" data-id="${esc(l.id)}" title="刪除" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><i class="fa-regular fa-trash-can text-xs"></i></button>`);
     } else if (l.l) {
@@ -288,7 +298,14 @@
       App.applyLock(res.changedIds, res.locked, res.lockedBy, res.lockedAt); App.refreshViews(); U.toast(res.message);
     },
 
-    'log-edit': (el) => openEdit(el.dataset.id)
+    'log-edit': (el) => openEdit(el.dataset.id),
+
+    'report-mine': async () => {
+      const from = Number($('my-rpt-from').value), to = Number($('my-rpt-to').value);
+      if (from > to) { U.toast('起始月份不可晚於結束月份', false); return; }
+      const res = await Api.call('report.person', { memberId: S().user.memberId, fromMonth: from, toMonth: to }, { loadingText: '正在產出您的 Excel 工時報表…' });
+      U.downloadB64(res.file); U.toast(res.message);
+    }
   });
 
   Object.assign(App.changes, {
@@ -321,7 +338,7 @@
     $('edit-log-date').value = l.d;
     $('edit-log-date').min = `${S().year}-01-01`; $('edit-log-date').max = `${S().year}-12-31`;
     $('edit-log-member').innerHTML = memberOptions(l.m);
-    $('edit-log-member').disabled = App.isStaff();
+    $('edit-log-member').disabled = !App.isAdmin();
     $('edit-log-type').value = l.t;
     $('edit-log-hours').value = l.h;
     $('edit-log-category').value = l.c === 'leave' ? 'execution' : l.c;

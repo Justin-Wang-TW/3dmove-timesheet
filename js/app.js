@@ -8,7 +8,7 @@
 
   const state = {
     year: null, years: [], defaultYear: null, user: null,
-    members: [], projects: [], holidays: {}, monthClose: {}, logs: [],
+    members: [], departments: [], projects: [], holidays: {}, monthClose: {}, logs: [],
     selectedDate: null, calMonth: 0, viewMode: 'day', weekStart: null, tab: 'log'
   };
 
@@ -21,12 +21,14 @@
   const isAdmin = () => role() === 'admin';
   const isAuditor = () => role() === 'auditor';
   const isStaff = () => role() === 'staff';
-  const canProxy = () => isAdmin() || isAuditor();
+  const isManager = isAuditor; // 代碼 auditor = 部門主管
+  const canProxy = () => isAdmin(); // 只有系統管理員可以代填 / 異動他人工時
+  const canViewStats = () => isAdmin() || isManager();
   const memberById = (id) => state.members.find(m => m.id === id);
   const projectById = (id) => state.projects.find(p => p.id === id);
   const CAT_LABEL = { execution: '執行案', bidding: '備標案', other: '其它工作', leave: '請假/補休' };
   const TYPE_LABEL = { normal: '正常', overtime: '加班', leave: '請假' };
-  const ROLE_LABEL = { admin: '專案管理員', auditor: '審核主管', staff: '一般同仁' };
+  const ROLE_LABEL = { admin: '系統管理員', auditor: '部門主管', staff: '一般同仁' };
 
   function isOffDay(date) {
     if (state.holidays[date]) return state.holidays[date].off;
@@ -38,9 +40,9 @@
 
   /** 前端預先判斷（後端仍會再強制檢查一次） */
   function canWriteDay(memberId, date) {
-    if (isMonthClosed(date)) return { ok: false, reason: date.slice(0, 7) + ' 已月結，需由審核主管取消月結後才能異動。' };
-    if (isStaff() && memberId !== state.user.memberId) return { ok: false, reason: '一般同仁僅能操作本人工時。' };
-    if (!isAuditor() && dayLocked(memberId, date)) return { ok: false, reason: '此日已有主管審核鎖定之工時，未經主管解鎖前不得異動。' };
+    if (isMonthClosed(date)) return { ok: false, reason: date.slice(0, 7) + ' 已月結，需由系統管理員取消月結後才能異動。' };
+    if (!isAdmin() && memberId !== state.user.memberId) return { ok: false, reason: '僅能操作本人工時。' };
+    if (!isAdmin() && dayLocked(memberId, date)) return { ok: false, reason: '此日已有審核鎖定之工時，需由系統管理員解鎖後才能異動。' };
     return { ok: true };
   }
 
@@ -58,6 +60,7 @@
     state.defaultYear = data.defaultYear;
     state.user = data.user;
     state.members = data.members;
+    state.departments = data.departments || [];
     state.projects = data.projects;
     state.holidays = {};
     data.holidays.forEach(h => { state.holidays[h.date] = { name: h.name, off: h.off }; });
@@ -81,7 +84,7 @@
   }
 
   function reset() {
-    Object.assign(state, { year: null, years: [], user: null, members: [], projects: [], holidays: {}, monthClose: {}, logs: [], selectedDate: null });
+    Object.assign(state, { year: null, years: [], user: null, members: [], departments: [], projects: [], holidays: {}, monthClose: {}, logs: [], selectedDate: null, tab: 'log' });
     if (window.Stats) Stats.destroyCharts();
   }
 
@@ -125,17 +128,25 @@
     pill.className = 'px-2 py-0.5 rounded text-[10px] font-bold border ' +
       (u.role === 'admin' ? 'bg-sky-900 text-sky-200 border-sky-700' : u.role === 'auditor' ? 'bg-amber-900 text-amber-200 border-amber-700' : 'bg-slate-800 text-slate-300 border-slate-700');
     document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin()));
-    document.querySelectorAll('.mgr-only').forEach(el => el.classList.toggle('hidden', !canProxy()));
+    // 分頁：一般同仁只有「工時填報」；部門主管多「工時統計」（唯讀）；系統管理員全部
+    $('tabBtn-stats').classList.toggle('hidden', !canViewStats());
+    ['projects', 'members', 'system'].forEach(t => $(`tabBtn-${t}`).classList.toggle('hidden', !isAdmin()));
+    $('tabLabel-stats').textContent = isAdmin() ? '統計與審核' : '工時統計';
     $('projects-permission-banner').classList.toggle('hidden', isAdmin());
     $('members-permission-banner').classList.toggle('hidden', isAdmin());
-    $('auditor-action-panel').classList.toggle('hidden', !isAuditor());
-    $('tabBtn-system').classList.toggle('hidden', isStaff());
-    $('log-member').disabled = isStaff();
+    $('auditor-action-panel').classList.toggle('hidden', !isAdmin());
+    $('report-panel').classList.toggle('hidden', !isAdmin());
+    $('summary-ops-head').classList.toggle('hidden', !isAdmin());
+    const note = $('manager-readonly-note');
+    note.classList.toggle('hidden', !isManager());
+    if (isManager()) $('manager-readonly-text').textContent =
+      `部門主管檢視模式（唯讀）：可檢閱 ${(u.managedDepts || []).join('、') || '（未設定管轄部門）'} 同仁的工時統計，無法鎖定、修改或匯出。`;
+    $('log-member').disabled = !isAdmin();
   }
 
   function updateIndicators() {
     const sel = state.selectedDate;
-    const scope = isStaff() ? state.logs : state.logs;
+    const scope = isAdmin() ? state.logs : state.logs.filter(l => l.m === state.user.memberId);
     const dayH = scope.filter(l => l.d === sel).reduce((s, l) => s + l.h, 0);
     const ym = sel.slice(0, 7);
     const monH = scope.filter(l => l.d.slice(0, 7) === ym).reduce((s, l) => s + l.h, 0);
@@ -156,7 +167,7 @@
   }
 
   function switchTab(tab) {
-    if (tab === 'system' && isStaff()) tab = 'log';
+    if ((['projects', 'members', 'system'].includes(tab) && !isAdmin()) || (tab === 'stats' && !canViewStats())) tab = 'log';
     state.tab = tab;
     ['log', 'stats', 'projects', 'members', 'system'].forEach(t => {
       $(`view-${t}`).classList.toggle('hidden', t !== tab);
@@ -219,7 +230,7 @@
   window.App = {
     state, actions, changes, forms, start, load, reset, switchTab, refreshViews, updateIndicators, checkSetupGuidance,
     applyCreated, applyUpdated, applyDeleted, applyLock, handleError,
-    isAdmin, isAuditor, isStaff, canProxy, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay,
+    isAdmin, isAuditor, isManager, isStaff, canProxy, canViewStats, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay,
     CAT_LABEL, TYPE_LABEL, ROLE_LABEL, esc
   };
 

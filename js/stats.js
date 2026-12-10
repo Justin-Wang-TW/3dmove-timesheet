@@ -10,25 +10,49 @@
 
   function populateFilters() {
     const keep = (id) => $(id).value;
-    const fm = keep('filter-member'), fp = keep('filter-project'), fmo = keep('filter-month');
-    $('filter-member').innerHTML = (App.isStaff() ? '' : '<option value="all">全體人員</option>') +
-      S().members.map(m => `<option value="${esc(m.id)}">${esc(m.name)}（${esc(m.dept)}組）${m.status !== 'Active' ? '［停用］' : ''}</option>`).join('');
+    const fd = keep('filter-dept'), fp = keep('filter-project'), fmo = keep('filter-month');
+    // 部門篩選：系統管理員＝全部部門；部門主管＝管轄部門
+    const deptNames = App.isAdmin() ? deptList() : (S().user.managedDepts || []);
+    $('filter-dept').innerHTML = `<option value="all">${App.isAdmin() ? '全部部門' : '全部管轄部門'}</option>` +
+      deptNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    if (fd && [...$('filter-dept').options].some(o => o.value === fd)) $('filter-dept').value = fd;
+    populateMemberFilter();
     const projOpts = S().projects.map(p => `<option value="${esc(p.id)}">[${esc(p.code)}] ${esc(p.name)}${p.status !== 'Active' ? '（封存）' : ''}</option>`).join('');
     $('filter-project').innerHTML = '<option value="all">全部專案</option>' + projOpts + '<option value="LEAVE">請假 / 補休</option>';
     $('filter-month').innerHTML = `<option value="all">${S().year} 全年（民國${S().year - 1911}年）</option>` +
       Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1} 月</option>`).join('');
-    if (fm && [...$('filter-member').options].some(o => o.value === fm)) $('filter-member').value = fm;
     if (fp && [...$('filter-project').options].some(o => o.value === fp)) $('filter-project').value = fp;
     if (fmo) $('filter-month').value = fmo;
 
     const months = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1} 月</option>`).join('');
     $('rpt-from').innerHTML = months; $('rpt-to').innerHTML = months;
     $('rpt-from').value = '1'; $('rpt-to').value = String(Math.max(1, currentMonthInYear()));
-    $('rpt-member').innerHTML = S().members.map(m => `<option value="${esc(m.id)}">${esc(m.name)}（${esc(m.dept)}組）</option>`).join('');
+    $('rpt-member').innerHTML = S().members.map(m => `<option value="${esc(m.id)}">${esc(m.name)}（${esc(m.dept)}）</option>`).join('');
     $('rpt-member').value = S().user.memberId;
     $('rpt-member').disabled = App.isStaff();
     $('rpt-project').innerHTML = projOpts + '<option value="LEAVE">請假 / 補休</option>';
     renderCloseMonthSelect();
+  }
+
+  /** 所有出現過的部門（部門清單＋名冊實際值） */
+  function deptList() {
+    const names = S().departments.map(d => d.name);
+    S().members.forEach(m => { if (m.dept && !names.includes(m.dept)) names.push(m.dept); });
+    return names;
+  }
+
+  function membersInDeptFilter() {
+    const d = $('filter-dept').value;
+    if (!d || d === 'all') return S().members;
+    return S().members.filter(m => m.dept === d);
+  }
+
+  function populateMemberFilter() {
+    const prev = $('filter-member').value;
+    const list = membersInDeptFilter();
+    $('filter-member').innerHTML = '<option value="all">全部人員</option>' +
+      list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}（${esc(m.dept)}）${m.status !== 'Active' ? '［停用］' : ''}</option>`).join('');
+    if (prev && [...$('filter-member').options].some(o => o.value === prev)) $('filter-member').value = prev;
   }
 
   function currentMonthInYear() {
@@ -57,7 +81,9 @@
   function filtered() {
     const cat = $('filter-category').value, mem = $('filter-member').value, proj = $('filter-project').value;
     const month = $('filter-month').value, lock = $('filter-lock-status').value;
+    const deptIds = new Set(membersInDeptFilter().map(m => m.id));
     return S().logs.filter(l => {
+      if (!deptIds.has(l.m)) return false;
       if (cat !== 'all' && l.c !== cat) return false;
       if (mem !== 'all' && l.m !== mem) return false;
       if (proj !== 'all' && l.p !== proj) return false;
@@ -103,7 +129,7 @@
 
   function renderSummary(list) {
     const mem = $('filter-member').value;
-    const members = S().members.filter(m => mem === 'all' || m.id === mem);
+    const members = membersInDeptFilter().filter(m => mem === 'all' || m.id === mem);
     $('stats-member-count-label').textContent = `共 ${members.length} 位同仁`;
     if (!members.length) { $('member-summary-tbody').innerHTML = '<tr><td colspan="9" class="py-6 text-center text-slate-400">尚無同仁</td></tr>'; return; }
     $('member-summary-tbody').innerHTML = members.map(m => {
@@ -114,15 +140,14 @@
       const rate = tot > 0 ? Math.round(lockedH / tot * 100) : 0;
       return `<tr class="hover:bg-slate-50">
         <td class="py-3 px-4 font-semibold text-slate-800">${esc(m.name)}${m.status !== 'Active' ? ' <span class="text-[10px] text-slate-400">停用</span>' : ''}</td>
-        <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600">${esc(m.dept)}組</span></td>
+        <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600">${esc(m.dept)}</span></td>
         <td class="py-3 px-4 text-right font-mono">${U.fmtH(by('execution'))}</td><td class="py-3 px-4 text-right font-mono">${U.fmtH(by('bidding'))}</td>
         <td class="py-3 px-4 text-right font-mono">${U.fmtH(by('other'))}</td><td class="py-3 px-4 text-right font-mono">${U.fmtH(by('leave'))}</td>
         <td class="py-3 px-4 text-right font-bold font-mono text-sky-700">${U.fmtH(tot)}</td>
         <td class="py-3 px-4 text-center"><span class="font-semibold ${rate === 100 ? 'text-emerald-600' : rate > 0 ? 'text-amber-600' : 'text-slate-400'}">${rate}% ${rate === 100 ? '<i class="fa-solid fa-circle-check text-[10px]"></i>' : ''}</span></td>
-        <td class="py-3 px-4 text-center">${App.isAuditor() ? `<div class="flex justify-center gap-1">
+        ${App.isAdmin() ? `<td class="py-3 px-4 text-center"><div class="flex justify-center gap-1">
           <button data-action="member-lock" data-id="${esc(m.id)}" data-lock="1" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[11px]"><i class="fa-solid fa-lock mr-0.5"></i>鎖定</button>
-          <button data-action="member-lock" data-id="${esc(m.id)}" data-lock="0" class="px-2 py-1 border border-slate-300 hover:bg-slate-100 text-slate-700 rounded text-[11px]">解鎖</button></div>`
-          : '<span class="text-slate-400 text-[11px]">僅主管可審核</span>'}</td></tr>`;
+          <button data-action="member-lock" data-id="${esc(m.id)}" data-lock="0" class="px-2 py-1 border border-slate-300 hover:bg-slate-100 text-slate-700 rounded text-[11px]">解鎖</button></div></td>` : ''}</tr>`;
     }).join('');
   }
 
@@ -132,8 +157,9 @@
     tb.innerHTML = list.slice(0, MAX_ROWS).map(l => {
       const closed = App.isMonthClosed(l.d), w = App.canWriteDay(l.m, l.d);
       let ops = '';
-      if (App.isAuditor() && !closed) ops += `<button data-action="log-lock" data-id="${esc(l.id)}" data-lock="${l.l ? 0 : 1}" class="px-2 py-1 text-[11px] rounded ${l.l ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-amber-600 text-white hover:bg-amber-700'}">${l.l ? '解鎖' : '鎖定'}</button> `;
-      if (w.ok && (!l.l || App.isAuditor())) ops += `<button data-action="log-edit" data-id="${esc(l.id)}" class="text-slate-500 hover:text-sky-600 text-xs px-1">修改</button><button data-action="log-delete" data-id="${esc(l.id)}" class="text-slate-400 hover:text-rose-600 text-xs px-1">刪除</button>`;
+      if (App.isAdmin() && !closed) ops += `<button data-action="log-lock" data-id="${esc(l.id)}" data-lock="${l.l ? 0 : 1}" class="px-2 py-1 text-[11px] rounded ${l.l ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-amber-600 text-white hover:bg-amber-700'}">${l.l ? '解鎖' : '鎖定'}</button> `;
+      if (App.isAdmin() && w.ok) ops += `<button data-action="log-edit" data-id="${esc(l.id)}" class="text-slate-500 hover:text-sky-600 text-xs px-1">修改</button><button data-action="log-delete" data-id="${esc(l.id)}" class="text-slate-400 hover:text-rose-600 text-xs px-1">刪除</button>`;
+      else if (!App.isAdmin()) ops += '<span class="text-slate-300 text-[11px]">唯讀</span>';
       else if (closed) ops += '<span class="text-violet-500 text-[11px]"><i class="fa-solid fa-flag-checkered"></i> 已月結</span>';
       else if (l.l) ops += '<span class="text-slate-400 text-[11px]"><i class="fa-solid fa-lock"></i> 禁修</span>';
       return `<tr class="hover:bg-slate-50">
@@ -165,8 +191,9 @@
 
   Object.assign(App.actions, {
     'stats-reset': () => {
-      ['filter-category', 'filter-project', 'filter-month', 'filter-lock-status'].forEach(id => { $(id).value = 'all'; });
-      if (!App.isStaff()) $('filter-member').value = 'all';
+      ['filter-dept', 'filter-category', 'filter-project', 'filter-month', 'filter-lock-status'].forEach(id => { $(id).value = 'all'; });
+      populateMemberFilter();
+      $('filter-member').value = 'all';
       render();
     },
     'batch-lock': async (el) => {
@@ -234,6 +261,7 @@
   });
 
   App.changes.stats = () => render();
+  App.changes['stats-dept'] = () => { populateMemberFilter(); render(); };
   App.changes['close-month'] = () => renderCloseStatus();
 
   window.Stats = { render, populateFilters, destroyCharts };

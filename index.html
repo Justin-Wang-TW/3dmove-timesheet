@@ -93,9 +93,9 @@
         </div>
         <nav class="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start md:self-auto">
           <button data-action="tab" data-tab="log" id="tabBtn-log" class="tab-btn"><i class="fa-regular fa-calendar-days"></i><span>工時填報</span></button>
-          <button data-action="tab" data-tab="stats" id="tabBtn-stats" class="tab-btn"><i class="fa-solid fa-chart-pie"></i><span>統計與審核</span></button>
-          <button data-action="tab" data-tab="projects" id="tabBtn-projects" class="tab-btn"><i class="fa-solid fa-folder-plus"></i><span>專案庫</span></button>
-          <button data-action="tab" data-tab="members" id="tabBtn-members" class="tab-btn"><i class="fa-solid fa-user-gear"></i><span>人員名冊</span></button>
+          <button data-action="tab" data-tab="stats" id="tabBtn-stats" class="tab-btn hidden"><i class="fa-solid fa-chart-pie"></i><span id="tabLabel-stats">工時統計</span></button>
+          <button data-action="tab" data-tab="projects" id="tabBtn-projects" class="tab-btn hidden"><i class="fa-solid fa-folder-plus"></i><span>專案庫</span></button>
+          <button data-action="tab" data-tab="members" id="tabBtn-members" class="tab-btn hidden"><i class="fa-solid fa-user-gear"></i><span>人員與部門</span></button>
           <button data-action="tab" data-tab="system" id="tabBtn-system" class="tab-btn hidden"><i class="fa-solid fa-shield-halved"></i><span>稽核與系統</span></button>
         </nav>
       </div>
@@ -124,6 +124,13 @@
           <div class="indicator-card"><div><p class="text-xs font-medium text-slate-500">本月累計工時</p><p id="indicator-month-hours" class="text-2xl font-bold text-emerald-600 mt-1">0.0</p></div><div class="indicator-icon bg-emerald-50 text-emerald-600"><i class="fa-solid fa-chart-simple"></i></div></div>
           <div class="indicator-card"><div><p class="text-xs font-medium text-slate-500">已審核鎖定筆數</p><p id="indicator-locked-count" class="text-2xl font-bold text-amber-600 mt-1">0</p></div><div class="indicator-icon bg-amber-50 text-amber-600"><i class="fa-solid fa-lock"></i></div></div>
           <div class="indicator-card"><div><p class="text-xs font-medium text-slate-500">待主管審核</p><p id="indicator-unlocked-count" class="text-2xl font-bold text-indigo-600 mt-1">0</p></div><div class="indicator-icon bg-indigo-50 text-indigo-600"><i class="fa-solid fa-file-circle-check"></i></div></div>
+        </div>
+
+        <div class="bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-2 text-xs">
+          <span class="font-bold text-emerald-800"><i class="fa-solid fa-file-excel mr-1 text-emerald-600"></i>下載我的工時報表（Excel）</span>
+          <span class="text-slate-500">期間：</span>
+          <select id="my-rpt-from" class="filter-input"></select><span class="text-slate-500">至</span><select id="my-rpt-to" class="filter-input"></select>
+          <button data-action="report-mine" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold">下載</button>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -274,6 +281,7 @@
                 <select id="filter-category" data-change="stats" class="filter-input">
                   <option value="all">全部性質</option><option value="execution">執行案</option><option value="bidding">備標案</option><option value="other">其它工作</option><option value="leave">請假/補休</option>
                 </select></div>
+              <div><label class="filter-label">部門</label><select id="filter-dept" data-change="stats-dept" class="filter-input"></select></div>
               <div><label class="filter-label">人員</label><select id="filter-member" data-change="stats" class="filter-input"></select></div>
               <div><label class="filter-label">專案</label><select id="filter-project" data-change="stats" class="filter-input max-w-[220px]"></select></div>
               <div><label class="filter-label">月份</label><select id="filter-month" data-change="stats" class="filter-input"></select></div>
@@ -285,13 +293,17 @@
             <button data-action="stats-reset" class="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-lg text-xs font-medium">重設條件</button>
           </div>
 
-          <!-- 審核主管專區 -->
+          <div id="manager-readonly-note" class="hidden p-3 bg-sky-50 border border-sky-200 rounded-xl text-xs text-sky-900 flex items-center gap-2">
+            <i class="fa-solid fa-eye text-sky-600"></i><span id="manager-readonly-text"></span>
+          </div>
+
+          <!-- 系統管理員：審核專區 -->
           <div id="auditor-action-panel" class="hidden p-3.5 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-xl space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center space-x-2">
                 <span class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center"><i class="fa-solid fa-stamp"></i></span>
                 <div>
-                  <h4 class="text-xs font-bold text-amber-900">審核主管：批次鎖定 / 解鎖目前篩選結果</h4>
+                  <h4 class="text-xs font-bold text-amber-900">系統管理員：批次鎖定 / 解鎖目前篩選結果</h4>
                   <p class="text-[11px] text-amber-700">批次解鎖需重新進行 Google 驗證。已月結月份不受影響。</p>
                 </div>
               </div>
@@ -311,7 +323,7 @@
           </div>
 
           <!-- 報表匯出 -->
-          <div class="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
+          <div id="report-panel" class="hidden p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs font-bold text-emerald-900"><i class="fa-solid fa-file-excel mr-1"></i>匯出 Excel 報表（同步歸檔至 Google Drive）</span>
               <span class="text-[11px] text-emerald-700">期間：</span>
@@ -320,7 +332,7 @@
             <div class="flex flex-wrap items-center gap-2">
               <select id="rpt-member" class="filter-input"></select>
               <button data-action="report-person" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-user mr-1"></i>匯出個人報表</button>
-              <span class="mgr-only flex flex-wrap items-center gap-2">
+              <span class="flex flex-wrap items-center gap-2">
                 <span class="w-px h-5 bg-emerald-200 mx-1"></span>
                 <select id="rpt-project" class="filter-input max-w-[240px]"></select>
                 <button data-action="report-project" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-folder mr-1"></i>匯出專案報表</button>
@@ -356,7 +368,7 @@
               <thead><tr class="border-b border-slate-200 bg-slate-100/70 text-slate-600 font-semibold">
                 <th class="py-3 px-4">人員姓名</th><th class="py-3 px-4">組別</th><th class="py-3 px-4 text-right">執行案</th><th class="py-3 px-4 text-right">備標案</th>
                 <th class="py-3 px-4 text-right">其它</th><th class="py-3 px-4 text-right">請假</th><th class="py-3 px-4 text-right font-bold text-sky-700">總工時</th>
-                <th class="py-3 px-4 text-center">已鎖定比例</th><th class="py-3 px-4 text-center">主管操作</th>
+                <th class="py-3 px-4 text-center">已鎖定比例</th><th class="py-3 px-4 text-center" id="summary-ops-head">審核操作</th>
               </tr></thead>
               <tbody id="member-summary-tbody" class="divide-y divide-slate-100 text-slate-700"></tbody>
             </table>
@@ -383,7 +395,7 @@
       <!-- ============ TAB 3：專案庫 ============ -->
       <section id="view-projects" class="space-y-6 hidden">
         <div id="projects-permission-banner" class="hidden p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-3 text-amber-800 text-xs">
-          <i class="fa-solid fa-triangle-exclamation text-base text-amber-600"></i><span><b>檢視模式：</b>只有「專案管理員」可以新增、編輯或封存專案。</span>
+          <i class="fa-solid fa-triangle-exclamation text-base text-amber-600"></i><span><b>檢視模式：</b>只有「系統管理員」可以新增、編輯或封存專案。</span>
         </div>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
           <div>
@@ -408,15 +420,30 @@
       <!-- ============ TAB 4：人員名冊 ============ -->
       <section id="view-members" class="space-y-6 hidden">
         <div id="members-permission-banner" class="hidden p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-3 text-amber-800 text-xs">
-          <i class="fa-solid fa-triangle-exclamation text-base text-amber-600"></i><span><b>檢視模式：</b>只有「專案管理員」可以建置或編輯同仁名冊。</span>
+          <i class="fa-solid fa-triangle-exclamation text-base text-amber-600"></i><span><b>檢視模式：</b>只有「系統管理員」可以建置或編輯同仁名冊。</span>
         </div>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
           <div>
             <h2 class="text-base font-bold text-slate-800"><span class="js-year"></span> 年 同仁名冊與企業信箱綁定</h2>
             <p class="text-xs text-slate-500 mt-0.5">只有登錄於名冊且狀態為「啟用」的 @3dmove.com.tw 帳號可以登入。新增、編輯、停用同仁需重新進行 Google 驗證。</p>
+            <p class="text-xs text-slate-500 mt-1"><b>系統管理員</b>：所有權限　<b>部門主管</b>：填報本人工時＋唯讀檢閱管轄部門統計　<b>一般同仁</b>：填報本人工時＋下載本人報表</p>
           </div>
           <div class="admin-only hidden"><button data-action="member-add" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-user-plus mr-1"></i>新增同仁帳號</button></div>
         </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-slate-800 text-sm"><i class="fa-solid fa-sitemap mr-1 text-indigo-600"></i>部門管理</h3>
+              <p class="text-xs text-slate-500 mt-0.5">同仁的「所屬部門」與部門主管的「管轄部門」都從這裡選。部門主管只能檢閱其管轄部門同仁的工時統計。</p>
+            </div>
+            <form id="dept-form" class="admin-only hidden flex items-center gap-2">
+              <input type="text" id="dept-name" maxlength="30" placeholder="新部門名稱" class="filter-input" required>
+              <button type="submit" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-plus mr-1"></i>新增部門</button>
+            </form>
+          </div>
+          <div id="dept-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"></div>
+        </div>
+
         <div id="members-grid-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       </section>
 
@@ -428,7 +455,7 @@
               <h3 class="font-bold text-slate-800 text-sm"><i class="fa-solid fa-link mr-1 text-sky-600"></i>稽核紀錄完整性（雜湊鏈）</h3>
               <button data-action="audit-verify" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold">立即驗證</button>
             </div>
-            <p class="text-xs text-slate-500">每筆稽核紀錄都包含前一筆的雜湊值。若有人直接在 Google Sheet 修改、刪除或插入紀錄，驗證就會失敗。系統每天凌晨也會自動驗證並以 Email 通知管理員與審核主管。</p>
+            <p class="text-xs text-slate-500">每筆稽核紀錄都包含前一筆的雜湊值。若有人直接在 Google Sheet 修改、刪除或插入紀錄，驗證就會失敗。系統每天凌晨也會自動驗證並以 Email 通知系統管理員。</p>
             <div id="audit-verify-result" class="text-xs"></div>
           </div>
           <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
@@ -505,9 +532,13 @@
           <div class="flex rounded-lg"><input type="text" id="modal-member-email-prefix" maxlength="64" required placeholder="信箱前綴（例：guanlin）" class="form-input rounded-r-none font-mono"><span class="inline-flex items-center px-3 rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 text-slate-600 text-xs font-mono">@3dmove.com.tw</span></div>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <div><label class="form-label">組別代號</label><input type="text" id="modal-member-group" maxlength="30" placeholder="如：智、永、移、規" class="form-input"></div>
+          <div><label class="form-label">所屬部門 <span class="text-rose-500">*</span></label><select id="modal-member-group" class="form-input" required></select></div>
           <div><label class="form-label">系統授權等級</label>
-            <select id="modal-member-role" class="form-input"><option value="staff">一般同仁（填報）</option><option value="admin">專案管理員（專案庫/名冊）</option><option value="auditor">審核主管（統計/鎖定/月結）</option></select></div>
+            <select id="modal-member-role" data-change="member-role" class="form-input"><option value="staff">一般同仁（填報本人工時）</option><option value="auditor">部門主管（＋檢閱部門統計）</option><option value="admin">系統管理員（所有權限）</option></select></div>
+        </div>
+        <div id="modal-member-managed-wrap" class="hidden p-3 bg-sky-50 border border-sky-200 rounded-lg">
+          <label class="form-label">管轄部門（可複選；部門主管只能檢閱這些部門同仁的工時統計）</label>
+          <div id="modal-member-managed" class="grid grid-cols-2 gap-1.5 text-xs"></div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" data-action="modal-close" data-target="member-modal" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-50">取消</button>
@@ -520,7 +551,7 @@
   <div id="edit-log-modal" class="modal hidden">
     <div class="modal-card max-w-lg">
       <div class="flex justify-between items-center mb-4"><h3 class="font-bold text-slate-800 text-base">修改工時紀錄</h3><button data-action="modal-close" data-target="edit-log-modal" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button></div>
-      <div id="edit-log-locked-note" class="hidden mb-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800"><i class="fa-solid fa-lock mr-1"></i>此筆已審核鎖定。您以審核主管身分直接修改，修改前後內容將完整寫入稽核紀錄。</div>
+      <div id="edit-log-locked-note" class="hidden mb-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800"><i class="fa-solid fa-lock mr-1"></i>此筆已審核鎖定。您以系統管理員身分直接修改，修改前後內容將完整寫入稽核紀錄。</div>
       <form id="edit-log-form" class="space-y-3" autocomplete="off">
         <input type="hidden" id="edit-log-id">
         <div class="grid grid-cols-2 gap-3">
