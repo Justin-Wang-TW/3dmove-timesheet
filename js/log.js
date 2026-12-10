@@ -13,10 +13,46 @@
   }
   function memberLogs(date) { const id = viewMemberId(); return S().logs.filter(l => l.m === id && (!date || l.d === date)); }
 
-  function projectOptions(cat, keepId) {
-    const list = S().projects.filter(p => p.cat === cat && (p.status === 'Active' || p.id === keepId));
-    if (!list.length) return '<option value="">（此類別尚無進行中專案，請管理員建立）</option>';
-    return list.map(p => `<option value="${esc(p.id)}">[${esc(p.code)}] ${esc(p.name)}${p.status !== 'Active' ? '（已封存）' : ''}</option>`).join('');
+  const CAT_SHORT = { execution: '執行案', bidding: '備標案', other: '其它工作' };
+
+  /** 專案選單：有搜尋關鍵字時跨所有專案性質搜尋，否則只列出所選性質的專案 */
+  function projectList(cat, keepId, q) {
+    return S().projects.filter(p => {
+      if (p.status !== 'Active' && p.id !== keepId) return false;
+      if (q) return U.matchKeywords(p.code + ' ' + p.name, q);
+      return p.cat === cat;
+    });
+  }
+
+  function projectOptions(cat, keepId, q) {
+    const list = projectList(cat, keepId, q);
+    if (!list.length) return q ? '<option value="">（查無符合關鍵字的專案）</option>' : '<option value="">（此類別尚無進行中專案，請管理員建立）</option>';
+    return list.map(p => `<option value="${esc(p.id)}">[${esc(p.code)}] ${esc(p.name)}${q ? '（' + CAT_SHORT[p.cat] + '）' : ''}${p.status !== 'Active' ? '（已封存）' : ''}</option>`).join('');
+  }
+
+  // 每組「性質 / 專案 / 搜尋框」的對應
+  const PROJECT_GROUPS = [
+    { cat: 'log-category', proj: 'log-project', search: 'log-project-search' },
+    { cat: 'wk-category', proj: 'wk-project', search: 'wk-project-search' },
+    { cat: 'edit-log-category', proj: 'edit-log-project', search: 'edit-log-project-search' }
+  ];
+  const groupOf = (projId) => PROJECT_GROUPS.find(g => g.proj === projId);
+
+  /** 選到某專案時，自動把「專案性質」切成該專案的類別 */
+  function syncCategory(g) {
+    const p = App.projectById($(g.proj).value);
+    if (p && ['execution', 'bidding', 'other'].includes(p.cat)) $(g.cat).value = p.cat;
+  }
+
+  function bindProjectSearch() {
+    PROJECT_GROUPS.forEach(g => {
+      const input = $(g.search);
+      if (input.dataset.bound) return;
+      input.dataset.bound = '1';
+      input.addEventListener('input', () => updateProjectSelect(g.cat, g.proj));
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $(g.proj).focus(); } });
+      $(g.proj).addEventListener('change', () => syncCategory(g));
+    });
   }
 
   function memberOptions(selectedId) {
@@ -32,6 +68,7 @@
     $('log-member').innerHTML = memberOptions(keep);
     $('log-member').value = keep;
     $('log-member').onchange = () => render();
+    bindProjectSearch();
     updateProjectSelect('log-category', 'log-project');
     updateProjectSelect('wk-category', 'wk-project');
     toggleLeave('log-type', 'log-project-fields', 'log-leave-hint');
@@ -49,15 +86,34 @@
   }
 
   function updateProjectSelect(catId, projId, keepId) {
-    $(projId).innerHTML = projectOptions($(catId).value, keepId);
-    if (keepId) $(projId).value = keepId;
+    const g = groupOf(projId);
+    const q = g ? $(g.search).value.trim() : '';
+    const prev = keepId || $(projId).value;
+    $(projId).innerHTML = projectOptions($(catId).value, keepId, q);
+    const list = projectList($(catId).value, keepId, q);
+    if (prev && list.some(p => p.id === prev)) $(projId).value = prev;
+    if (g) {
+      syncCategory(g);
+      const hint = $(g.proj + '-hint');
+      if (hint) {
+        hint.classList.toggle('hidden', !q);
+        hint.className = 'text-[11px] mt-1 ' + (q ? '' : 'hidden ') + (list.length ? 'text-emerald-700' : 'text-rose-600');
+        hint.textContent = list.length ? `找到 ${list.length} 個專案，已選取「${$(projId).options[$(projId).selectedIndex].text}」，可在下方選單切換` : '查無符合的專案，請換個關鍵字';
+      }
+    }
+  }
+
+  /** 送出時以「所選專案的實際類別」為準，避免搜尋後性質欄位不一致 */
+  function catOf(projId, catId) {
+    const p = App.projectById($(projId).value);
+    return p ? p.cat : $(catId).value;
   }
 
   function toggleLeave(typeId, fieldsId, hintId) {
     const leave = $(typeId).value === 'leave';
     if (fieldsId) $(fieldsId).classList.toggle('hidden', leave);
     if (hintId) $(hintId).classList.toggle('hidden', !leave);
-    if (typeId === 'wk-type') { $('wk-category').disabled = leave; $('wk-project').disabled = leave; }
+    if (typeId === 'wk-type') { $('wk-category').disabled = leave; $('wk-project').disabled = leave; $('wk-project-search').disabled = leave; }
   }
 
   // ---------- 行事曆 ----------
@@ -254,7 +310,7 @@
       document.querySelectorAll('#wk-hours input').forEach(inp => {
         const h = Number(inp.value);
         if (!inp.disabled && h > 0) entries.push({ date: inp.dataset.date, memberId: viewMemberId(), workType: type,
-          category: $('wk-category').value, projectId: $('wk-project').value, hours: h, note: $('wk-note').value.trim() });
+          category: catOf('wk-project', 'wk-category'), projectId: $('wk-project').value, hours: h, note: $('wk-note').value.trim() });
       });
       if (!entries.length) { U.toast('請至少輸入一天的時數', false); return; }
       if (type !== 'leave' && !$('wk-project').value) { U.toast('請選擇專案', false); return; }
@@ -309,17 +365,17 @@
   });
 
   Object.assign(App.changes, {
-    'log-category': () => updateProjectSelect('log-category', 'log-project'),
+    'log-category': () => { $('log-project-search').value = ''; updateProjectSelect('log-category', 'log-project'); },
     'log-type': () => toggleLeave('log-type', 'log-project-fields', 'log-leave-hint'),
-    'wk-category': () => updateProjectSelect('wk-category', 'wk-project'),
+    'wk-category': () => { $('wk-project-search').value = ''; updateProjectSelect('wk-category', 'wk-project'); },
     'wk-type': () => toggleLeave('wk-type', null, null),
-    'edit-category': () => updateProjectSelect('edit-log-category', 'edit-log-project'),
+    'edit-category': () => { $('edit-log-project-search').value = ''; updateProjectSelect('edit-log-category', 'edit-log-project'); },
     'edit-type': () => toggleLeave('edit-log-type', 'edit-log-project-fields', null)
   });
 
   App.forms['worklog-form'] = async () => {
     const type = $('log-type').value;
-    const entry = { date: S().selectedDate, memberId: viewMemberId(), workType: type, category: $('log-category').value,
+    const entry = { date: S().selectedDate, memberId: viewMemberId(), workType: type, category: catOf('log-project', 'log-category'),
       projectId: $('log-project').value, hours: Number($('log-hours').value), note: $('log-note').value.trim() };
     if (type !== 'leave' && !entry.projectId) { U.toast('請先選擇專案（若尚無專案請管理員建立）', false); return; }
     const w = App.canWriteDay(entry.memberId, entry.date);
@@ -341,6 +397,7 @@
     $('edit-log-member').disabled = !App.isAdmin();
     $('edit-log-type').value = l.t;
     $('edit-log-hours').value = l.h;
+    $('edit-log-project-search').value = '';
     $('edit-log-category').value = l.c === 'leave' ? 'execution' : l.c;
     updateProjectSelect('edit-log-category', 'edit-log-project', l.c === 'leave' ? null : l.p);
     toggleLeave('edit-log-type', 'edit-log-project-fields', null);
@@ -353,7 +410,7 @@
     const type = $('edit-log-type').value;
     const data = { logId: $('edit-log-id').value, date: $('edit-log-date').value, memberId: $('edit-log-member').value,
       workType: type, hours: Number($('edit-log-hours').value), note: $('edit-log-note').value.trim() };
-    if (type !== 'leave') { data.category = $('edit-log-category').value; data.projectId = $('edit-log-project').value; }
+    if (type !== 'leave') { data.category = catOf('edit-log-project', 'edit-log-category'); data.projectId = $('edit-log-project').value; }
     const res = await Api.call('worklog.update', data);
     App.applyUpdated(res.updated);
     $('edit-log-modal').classList.add('hidden');

@@ -6,6 +6,7 @@
   const { $, esc } = U;
   const S = () => App.state;
   let chartP = null, chartC = null;
+  let projFilter = null, rptFilter = null;
   const MAX_ROWS = 500;
 
   function populateFilters() {
@@ -31,6 +32,10 @@
     $('rpt-member').value = S().user.memberId;
     $('rpt-member').disabled = App.isStaff();
     $('rpt-project').innerHTML = projOpts + '<option value="LEAVE">請假 / 補休</option>';
+    // 專案關鍵字搜尋（統計篩選與報表匯出）
+    if (!projFilter) projFilter = U.selectFilter('filter-project-search', 'filter-project', () => render(), ['all']);
+    if (!rptFilter) rptFilter = U.selectFilter('rpt-project-search', 'rpt-project', null, []);
+    projFilter.refresh(); rptFilter.refresh();
     renderCloseMonthSelect();
   }
 
@@ -191,6 +196,7 @@
 
   Object.assign(App.actions, {
     'stats-reset': () => {
+      $('filter-project-search').value = ''; if (projFilter) projFilter.apply(false);
       ['filter-dept', 'filter-category', 'filter-project', 'filter-month', 'filter-lock-status'].forEach(id => { $(id).value = 'all'; });
       populateMemberFilter();
       $('filter-member').value = 'all';

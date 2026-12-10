@@ -92,8 +92,39 @@
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
+  /** 關鍵字比對：以空白（含全形空白）分隔多個關鍵字，全部都要出現（不分大小寫） */
+  function matchKeywords(text, query) {
+    const kws = String(query || '').toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
+    if (!kws.length) return true;
+    const t = String(text || '').toLowerCase();
+    return kws.every(k => t.includes(k));
+  }
+
+  /**
+   * 讓一般 <select> 可以用旁邊的輸入框篩選選項（保留「全部」這類固定選項）
+   * 每次 select 內容重建後呼叫 refresh 重新記住完整清單
+   */
+  function selectFilter(inputId, selectId, onChange, keepValues = ['all']) {
+    const input = $(inputId), sel = $(selectId);
+    const api = {
+      refresh() { sel._all = [...sel.options].map(o => ({ v: o.value, t: o.text })); api.apply(false); },
+      apply(fire = true) {
+        const all = sel._all || [], prev = sel.value, q = input.value.trim();
+        const list = all.filter(o => keepValues.includes(o.v) || matchKeywords(o.t, q));
+        sel.innerHTML = list.map(o => `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');
+        const first = list.find(o => !keepValues.includes(o.v));
+        if (q && first && (keepValues.includes(prev) || !list.some(o => o.v === prev))) sel.value = first.v; // 有關鍵字時自動選第一筆符合
+        else if (list.some(o => o.v === prev)) sel.value = prev;
+        if (fire && sel.value !== prev && onChange) onChange();
+      }
+    };
+    input.addEventListener('input', () => api.apply(true));
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sel.focus(); } });
+    return api;
+  }
+
   function fmtH(v) { return (Math.round((Number(v) || 0) * 10) / 10).toFixed(1); }
 
   window.U = { esc, $, pad2, ymd, parse, dow, addDays, mondayOf, rocShort, rocLong, WEEK, todayStr,
-               toast, confirmDialog, loading, downloadB64, fmtH };
+               toast, confirmDialog, loading, downloadB64, fmtH, matchKeywords, selectFilter };
 })();
