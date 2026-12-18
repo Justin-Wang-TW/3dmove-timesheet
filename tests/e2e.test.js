@@ -221,5 +221,15 @@ const day = (d, p, h = 8, extra = {}) => Object.assign({ date: d, category: 'exe
   assert.strictEqual(ssOld.getSheetByName('Holidays').data.length - 1, 1, 'monthly auto import');
   assert.ok(MailApp.sent.slice(before).some(m => m.subject.includes('2029')), 'admin notified');
 
+  // 年終備份：整份資料庫另存新檔、標示年度、只做一次
+  const yeBefore = MailApp.sent.length;
+  const ye = runYearEndBackup_(2027, 'test');
+  assert.ok(ye && ye.name.startsWith('2027年度（民國116年）專案工時資料庫_年終備份_'), 'year-end name');
+  assert.strictEqual(__props.YEAREND_BACKUP_2027, ye.fileId);
+  assert.strictEqual(runYearEndBackup_(2027, 'again'), null, 'only once per year');
+  assert.ok(MailApp.sent.slice(yeBefore).some(m => m.subject.includes('2027 年度年終備份')), 'year-end mail');
+  const when = scheduleYearEndBackup_();
+  assert.ok(when instanceof Date && !isNaN(when), 'trigger scheduled');
+
   console.log('ALL E2E TESTS PASSED');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

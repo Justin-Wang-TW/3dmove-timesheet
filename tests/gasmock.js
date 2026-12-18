@@ -55,7 +55,7 @@ global.SpreadsheetApp = {
   flush() {}, ProtectionType: { SHEET: 'SHEET' }
 };
 const files = {};
-function mkFile(id) { return files[id] = files[id] || { id, editors: [], viewers: [], getId: () => id, moveTo() {}, setTrashed() {}, getEditors() { return this.editors.map(e => ({ getEmail: () => e })); }, getViewers() { return this.viewers.map(e => ({ getEmail: () => e })); }, addEditor(e) { this.editors.push(e); }, addViewer(e) { this.viewers.push(e); }, getSharingAccess: () => 'PRIVATE', getSharingPermission: () => 'NONE', setSharing() {}, makeCopy() {}, getBlob: () => mkBlob(Buffer.from('xlsx'), 'm.xlsx', 'x'), getName: () => 'f', getDateCreated: () => new Date() }; }
+function mkFile(id) { return files[id] = files[id] || { id, editors: [], viewers: [], getId: () => id, moveTo() {}, setTrashed() {}, getEditors() { return this.editors.map(e => ({ getEmail: () => e })); }, getViewers() { return this.viewers.map(e => ({ getEmail: () => e })); }, addEditor(e) { this.editors.push(e); }, addViewer(e) { this.viewers.push(e); }, getSharingAccess: () => 'PRIVATE', getSharingPermission: () => 'NONE', setSharing() {}, makeCopy() { return mkFile('copy_' + crypto.randomUUID().slice(0, 6)); }, getBlob: () => mkBlob(Buffer.from('xlsx'), 'm.xlsx', 'x'), getName: () => 'f', getDateCreated: () => new Date() }; }
 global.__files = files;
 function mkFolder(name) { const subs = {}; return { name, getFoldersByName: n => { const has = !!subs[n]; return { hasNext: () => has, next: () => subs[n] }; }, createFolder: n => (subs[n] = mkFolder(n)), createFile: b => mkFile('file_' + crypto.randomUUID().slice(0, 6)), getFiles: () => ({ hasNext: () => false }) }; }
 const root = mkFolder('root');
@@ -67,7 +67,7 @@ const cache = new Map();
 global.CacheService = { getScriptCache: () => ({ get: k => (cache.has(k) ? cache.get(k) : null), put: (k, v) => cache.set(k, v), remove: k => cache.delete(k) }) };
 global.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) };
 global.Session = { getEffectiveUser: () => ({ getEmail: () => 'owner@3dmove.com.tw' }) };
-global.ScriptApp = { getOAuthToken: () => 'tok', getProjectTriggers: () => [], newTrigger: () => { const t = { timeBased: () => t, everyDays: () => t, atHour: () => t, inTimezone: () => t, create: () => t, onMonthDay: () => t, onWeekDay: () => t }; return t; }, WeekDay: { MONDAY: 1 }, deleteTrigger() {} };
+global.ScriptApp = { getOAuthToken: () => 'tok', getProjectTriggers: () => [], newTrigger: () => { const t = { timeBased: () => t, at: () => t, everyDays: () => t, atHour: () => t, inTimezone: () => t, create: () => t, onMonthDay: () => t, onWeekDay: () => t }; return t; }, WeekDay: { MONDAY: 1 }, deleteTrigger() {} };
 global.MailApp = { sent: [], sendEmail(o) { this.sent.push(o); } };
 global.ContentService = { MimeType: { JSON: 'json' }, createTextOutput: s => ({ content: s, setMimeType() { return this; } }) };
 // Fake Google tokeninfo: token = 'tok:' + base64(json)
