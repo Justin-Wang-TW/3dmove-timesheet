@@ -17,7 +17,10 @@
   const forms = {};     // <form id="xxx">
 
   // ---------- 角色與查詢工具 ----------
+  // 兼任：user.roles 為全部角色（例如 ['admin','auditor']），權限取聯集；user.role 為最高角色
   const role = () => (state.user ? state.user.role : 'staff');
+  const roles = () => (state.user ? (state.user.roles || [state.user.role]) : ['staff']);
+  const hasRole = (r) => roles().includes(r);
   const isAdmin = () => role() === 'admin';
   const isAuditor = () => role() === 'auditor';
   const isStaff = () => role() === 'staff';
@@ -29,12 +32,14 @@
   const CAT_LABEL = { execution: '執行案', bidding: '備標案', other: '其它工作', leave: '請假/補休' };
   const TYPE_LABEL = { normal: '正常', overtime: '加班', leave: '請假' };
   const ROLE_LABEL = { admin: '系統管理員', auditor: '部門主管', staff: '一般同仁' };
+  const PROJECT_STATUS_LABEL = { Active: '進行中', Suspended: '停用', Archived: '封存' };
+  const HOLIDAY_TYPE_LABEL = { holiday: '國定假日', makeup: '補班日', disaster: '停班停課', disaster_half: '停班停課（下午）', company: '公司特休日' };
 
   function isOffDay(date) {
     if (state.holidays[date]) return state.holidays[date].off;
     const w = U.dow(date); return w === 0 || w === 6;
   }
-  function isMakeupDay(date) { return state.holidays[date] && !state.holidays[date].off; }
+  function isMakeupDay(date) { const h = state.holidays[date]; return !!(h && !h.off && h.type !== 'disaster_half'); }
   function isMonthClosed(date) { const m = state.monthClose[date.slice(0, 7)]; return !!(m && m.status === 'Closed'); }
   function dayLocked(memberId, date) { return state.logs.some(l => l.m === memberId && l.d === date && l.l); }
 
@@ -63,7 +68,7 @@
     state.departments = data.departments || [];
     state.projects = data.projects;
     state.holidays = {};
-    data.holidays.forEach(h => { state.holidays[h.date] = { name: h.name, off: h.off }; });
+    data.holidays.forEach(h => { state.holidays[h.date] = { name: h.name, off: h.off, type: h.type, source: h.source }; });
     state.monthClose = {};
     data.monthClose.forEach(c => { state.monthClose[c.month] = c; });
     state.logs = data.worklogs;
@@ -124,7 +129,7 @@
     const u = state.user;
     $('current-auth-badge').textContent = `${u.name}（${u.email}）`;
     const pill = $('user-role-pill');
-    pill.textContent = ROLE_LABEL[u.role];
+    pill.textContent = roles().map(r => ROLE_LABEL[r]).join('＋');
     pill.className = 'px-2 py-0.5 rounded text-[10px] font-bold border ' +
       (u.role === 'admin' ? 'bg-sky-900 text-sky-200 border-sky-700' : u.role === 'auditor' ? 'bg-amber-900 text-amber-200 border-amber-700' : 'bg-slate-800 text-slate-300 border-slate-700');
     document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin()));
@@ -230,8 +235,8 @@
   window.App = {
     state, actions, changes, forms, start, load, reset, switchTab, refreshViews, updateIndicators, checkSetupGuidance,
     applyCreated, applyUpdated, applyDeleted, applyLock, handleError,
-    isAdmin, isAuditor, isManager, isStaff, canProxy, canViewStats, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay,
-    CAT_LABEL, TYPE_LABEL, ROLE_LABEL, esc
+    isAdmin, isAuditor, isManager, isStaff, roles, hasRole, canProxy, canViewStats, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay,
+    CAT_LABEL, TYPE_LABEL, ROLE_LABEL, PROJECT_STATUS_LABEL, HOLIDAY_TYPE_LABEL, esc
   };
 
   window.addEventListener('DOMContentLoaded', () => Auth.init());

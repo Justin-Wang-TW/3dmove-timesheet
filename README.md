@@ -10,15 +10,15 @@ Vercel 前端（https://3dmove-timesheet.vercel.app）＋ Google Apps Script 後
 - **登入**：Google Workspace 單一登入，後端驗證網域與名冊；閒置 30 分鐘自動登出
 - **工時填報**：月曆、單日填報、**整週檢視與整週快速填報**、**複製前一日 / 複製上週**；選「請假/補休」時自動歸類，不需選專案
 - **防呆**：0.5～24 小時、步進 0.5、單日累計 ≤ 24 小時；鎖定日禁止同仁與管理員異動
-- **角色**：系統管理員（全權）、部門主管（本人填報＋唯讀檢閱管轄部門統計）、一般同仁（本人填報＋本人報表）
+- **角色**：系統管理員（全權）、部門主管（本人填報＋唯讀檢閱管轄部門統計）、一般同仁（本人填報＋本人報表）；**可兼任多個角色，權限取聯集**
 - **部門**：部門管理（新增 / 改名 / 停用），同仁指定所屬部門，部門主管可管轄多個部門
 - **審核**：系統管理員單筆 / 單人 / 批次鎖定與解鎖，可直接修改已鎖定工時（記錄修改前後值）
 - **月結**：系統管理員結算某月 → 整月鎖定並產出 Excel 結算報表；需「取消月結」才能再異動
 - **報表**：**個別人員**、**個別專案** Excel 報表（摘要、月份樞紐 / 人員投入、月度趨勢、明細），也可批次匯出全體人員或全部專案 ZIP，並同步歸檔到 Drive
 - **統計**：專案投入前 10 大、類別佔比、人員匯總、流水帳，多條件篩選
-- **管理**：專案庫（自動編號、有工時自動改封存）、人員名冊（至少保留一位管理員）、國定假日與補班日
+- **管理**：專案庫（自動編號、有工時自動改封存；執行案可「停用」暫停所有人填報）、人員名冊（至少保留一位管理員）、國定假日與補班日（**可從政府辦公日曆表匯入**，並可新增停班停課、公司特休日）
 - **稽核**：所有操作寫入 AuditLogs，**雜湊鏈**可偵測有人直接修改試算表；每日自動驗證並寄出警示
-- **自動化**：每日備份（30 天）、每月快照（12 個月）、每週一未填報提醒、**12 月 1 日自動建立隔年度資料庫**（帶入名冊與進行中專案、共用權限比照前一年）
+- **自動化**：每日備份（30 天）、每月快照（12 個月）、每週一未填報提醒、**12 月 1 日自動建立隔年度資料庫**（帶入名冊、進行中與停用專案、政府公告的國定假日，共用權限比照前一年）
 - **資安**：Diffie-Hellman 金鑰交換、AES-256-GCM 加密、HMAC 簽章、防重放、高權限操作重新 Google 驗證、CSP、XSS 轉義、公式注入過濾
 
 ## 目錄結構
@@ -67,8 +67,8 @@ Vercel 前端（https://3dmove-timesheet.vercel.app）＋ Google Apps Script 後
 `auth.login` `auth.logout` `auth.ping` `init.bootstrap`
 `worklog.create` `worklog.update` `worklog.delete` `worklog.copy` `worklog.setLock`
 `month.close` `month.reopen`
-`project.upsert` `project.archive` `project.restore` `project.samples`
-`member.upsert` `member.disable` `dept.upsert` `dept.status` `holiday.upsert` `holiday.delete`
+`project.upsert` `project.archive` `project.restore` `project.suspend` `project.samples`
+`member.upsert` `member.disable` `dept.upsert` `dept.status` `holiday.upsert` `holiday.delete` `holiday.importPreview` `holiday.import`
 `audit.list` `audit.verify`
 `report.person` `report.project` `report.batch` `report.monthClose`
 `year.createNext`

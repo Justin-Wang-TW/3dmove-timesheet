@@ -18,7 +18,7 @@
       deptNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
     if (fd && [...$('filter-dept').options].some(o => o.value === fd)) $('filter-dept').value = fd;
     populateMemberFilter();
-    const projOpts = S().projects.map(p => `<option value="${esc(p.id)}">[${esc(p.code)}] ${esc(p.name)}${p.status !== 'Active' ? '（封存）' : ''}</option>`).join('');
+    const projOpts = S().projects.map(p => `<option value="${esc(p.id)}">[${esc(p.code)}] ${esc(p.name)}${p.status !== 'Active' ? '（' + App.PROJECT_STATUS_LABEL[p.status] + '）' : ''}</option>`).join('');
     $('filter-project').innerHTML = '<option value="all">全部專案</option>' + projOpts + '<option value="LEAVE">請假 / 補休</option>';
     $('filter-month').innerHTML = `<option value="all">${S().year} 全年（民國${S().year - 1911}年）</option>` +
       Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1} 月</option>`).join('');
