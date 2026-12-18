@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm'), assert = require('assert');
 const dir = require('path').join(__dirname, '..') + '/';
 const order = ['Config', 'Crypto', 'Database', 'Audit', 'Auth', 'Code', 'Worklogs', 'Admin', 'Reports', 'Years', 'Triggers', 'Setup'];
 vm.runInThisContext(order.map(f => fs.readFileSync(dir + 'gas/' + f + '.gs', 'utf8')).join('\n;\n') +
-  ';Object.assign(globalThis,{doPost,setup,Audit_,Db_,getYearIndex_,Years_,jobWeeklyReminder,jobMonthly,Migrate_});');
+  ';Object.assign(globalThis,{doPost,setup,Audit_,Auth_,Reports_,Db_,getYearIndex_,Years_,jobWeeklyReminder,jobMonthly,Migrate_});');
 
 global.window = globalThis;
 global.U = { loading() {}, toast() {} };
@@ -21,7 +21,9 @@ const CLIENT = 'cid.apps.googleusercontent.com';
 __props.OAUTH_CLIENT_ID = CLIENT;
 function token(email, ageSec = 0, over = {}) {
   const now = Math.floor(Date.now() / 1000);
-  return 'tok:' + Buffer.from(JSON.stringify(Object.assign({ aud: CLIENT, iss: 'https://accounts.google.com', exp: now + 3600, iat: now - ageSec, email_verified: 'true', hd: '3dmove.com.tw', email, jti: require('crypto').randomUUID() }, over))).toString('base64');
+  const b64u = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  // 形如真正的 Google ID Token（header.payload.signature）；模擬的 tokeninfo 只解讀 payload
+  return b64u({ alg: 'RS256' }) + '.' + b64u(Object.assign({ aud: CLIENT, iss: 'https://accounts.google.com', exp: now + 3600, iat: now - ageSec, email_verified: 'true', hd: '3dmove.com.tw', email, jti: require('crypto').randomUUID() }, over)) + '.c2ln';
 }
 async function expectErr(p, code, label) {
   try { await p; } catch (e) { assert.strictEqual(e.code, code, label + ': expected ' + code + ' got ' + e.code + ' ' + e.message); return e; }
@@ -230,6 +232,55 @@ const day = (d, p, h = 8, extra = {}) => Object.assign({ date: d, category: 'exe
   assert.ok(MailApp.sent.slice(yeBefore).some(m => m.subject.includes('2027 年度年終備份')), 'year-end mail');
   const when = scheduleYearEndBackup_();
   assert.ok(when instanceof Date && !isNaN(when), 'trigger scheduled');
+
+  // ---------- 登入防刷：只減少寫入，不拒絕正常使用者 ----------
+  const auditSheet = ss.getSheetByName('AuditLogs');
+  const actions = () => auditSheet.data.slice(1).map(r => r[4]);
+  Auth_.flushLoginFailures(true); // 清掉前面測試累積的失敗（例如 gmail 帳號）
+  let n0 = auditSheet.data.length;
+  await expectErr(Api.login('not-a-jwt'), 400, 'malformed token');
+  for (let i = 0; i < 20; i++) await expectErr(Api.login(token('evil@3dmove.com.tw', 0, { aud: 'other' })), 403, 'bad aud');
+  assert.strictEqual(auditSheet.data.length, n0, 'failed logins do not write audit rows one by one');
+  for (let i = 0; i < 7; i++) await expectErr(Api.login(token('stranger@3dmove.com.tw')), 403, 'not in members');
+  assert.strictEqual(auditSheet.data.length - n0, 5, 'per-email: first 5 denied logins audited individually');
+  // 被刷的同時，管理員照常登入、重新驗證並完成月結 / 取消月結
+  await as('owner@3dmove.com.tw');
+  await Api.call('month.close', { month: '2027-11' });
+  await Api.call('month.reopen', { month: '2027-11', reason: 'test' });
+  assert.ok(Auth_.flushLoginFailures(true), 'summary flushed');
+  const summary = auditSheet.data.filter(r => r[4] === 'LOGIN_DENIED_SUMMARY').pop();
+  const sd = JSON.parse(summary[7]);
+  assert.strictEqual(sd.count, 1 + 20 + 2, 'summary counts all folded failures');
+  assert.strictEqual(sd.reasons.BAD_FORMAT, 1);
+  assert.strictEqual(sd.reasons.AUD_MISMATCH, 20);
+  assert.strictEqual(sd.reasons.NOT_IN_MEMBERS, 2);
+  assert.strictEqual(Auth_.flushLoginFailures(true), false, 'nothing left to flush');
+  // 統計期滿（60 秒）後的下一次失敗，會自動把上一段寫成一筆彙總
+  await expectErr(Api.login(token('evil@3dmove.com.tw', 0, { aud: 'other' })), 403, 'bad aud');
+  const cacheObj = CacheService.getScriptCache(), win = JSON.parse(cacheObj.get('LF:window'));
+  win.start -= 61; cacheObj.put('LF:window', JSON.stringify(win));
+  const n1 = auditSheet.data.length;
+  await expectErr(Api.login(token('evil@3dmove.com.tw', 0, { aud: 'other' })), 403, 'bad aud');
+  assert.strictEqual(auditSheet.data.length - n1, 1, 'rollover writes one summary row');
+  assert.strictEqual(JSON.parse(cacheObj.get('LF:window')).count, 1, 'new window started');
+  Auth_.flushLoginFailures(true);
+  assert.ok(Audit_.verify(2027).ok, 'hash chain intact');
+
+  // ---------- 報表匯出次數：同仁 / 主管每 3 小時 3 次，管理員不限 ----------
+  await as('smartb@3dmove.com.tw');
+  for (let i = 3; i >= 1; i--) {
+    const rr = await Api.call('report.person', { fromMonth: 1, toMonth: 1 });
+    assert.strictEqual(rr.remaining, i - 1, 'remaining count');
+  }
+  const lim = await expectErr(Api.call('report.person', { fromMonth: 1, toMonth: 1 }), 429, 'staff export limit');
+  assert.ok(/每 3 小時 3 次/.test(lim.message), lim.message);
+  await as('movboss@3dmove.com.tw'); // 主管已用 1 次
+  await Api.call('report.person', { fromMonth: 1, toMonth: 1 });
+  await Api.call('report.person', { fromMonth: 1, toMonth: 1 });
+  await expectErr(Api.call('report.person', { fromMonth: 1, toMonth: 1 }), 429, 'manager export limit');
+  await as('owner@3dmove.com.tw');
+  for (let i = 0; i < 5; i++) assert.strictEqual((await Api.call('report.person', { memberId: a1.id, fromMonth: 1, toMonth: 1 })).remaining, null, 'admin unlimited');
+  assert.strictEqual(Reports_.cleanupTemp(), 0, 'temp cleanup runs');
 
   console.log('ALL E2E TESTS PASSED');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
