@@ -242,12 +242,16 @@ const day = (d, p, h = 8, extra = {}) => Object.assign({ date: d, category: 'exe
   for (let i = 0; i < 20; i++) await expectErr(Api.login(token('evil@3dmove.com.tw', 0, { aud: 'other' })), 403, 'bad aud');
   assert.strictEqual(auditSheet.data.length, n0, 'failed logins do not write audit rows one by one');
   for (let i = 0; i < 7; i++) await expectErr(Api.login(token('stranger@3dmove.com.tw')), 403, 'not in members');
-  assert.strictEqual(auditSheet.data.length - n0, 5, 'per-email: first 5 denied logins audited individually');
+  assert.strictEqual(auditSheet.data.length, n0, 'denied logins go to the login queue, not the locked audit sheet');
+  Audit_.flushQueue(2027);
+  assert.strictEqual(actions().slice(n0 - 1).filter(a => a === 'LOGIN_DENIED').length, 5, 'per-email: first 5 denied logins audited individually');
+  n0 = auditSheet.data.length;
   // 被刷的同時，管理員照常登入、重新驗證並完成月結 / 取消月結
   await as('owner@3dmove.com.tw');
   await Api.call('month.close', { month: '2027-11' });
   await Api.call('month.reopen', { month: '2027-11', reason: 'test' });
   assert.ok(Auth_.flushLoginFailures(true), 'summary flushed');
+  Audit_.flushQueue(2027);
   const summary = auditSheet.data.filter(r => r[4] === 'LOGIN_DENIED_SUMMARY').pop();
   const sd = JSON.parse(summary[7]);
   assert.strictEqual(sd.count, 1 + 20 + 2, 'summary counts all folded failures');
@@ -259,11 +263,13 @@ const day = (d, p, h = 8, extra = {}) => Object.assign({ date: d, category: 'exe
   await expectErr(Api.login(token('evil@3dmove.com.tw', 0, { aud: 'other' })), 403, 'bad aud');
   const cacheObj = CacheService.getScriptCache(), win = JSON.parse(cacheObj.get('LF:window'));
   win.start -= 61; cacheObj.put('LF:window', JSON.stringify(win));
-  const n1 = auditSheet.data.length;
+  const queueSheet = ss.getSheetByName('LoginQueue');
+  const q1 = queueSheet.data.length;
   await expectErr(Api.login(token('evil@3dmove.com.tw', 0, { aud: 'other' })), 403, 'bad aud');
-  assert.strictEqual(auditSheet.data.length - n1, 1, 'rollover writes one summary row');
+  assert.strictEqual(queueSheet.data.length - q1, 1, 'rollover queues one summary row');
   assert.strictEqual(JSON.parse(cacheObj.get('LF:window')).count, 1, 'new window started');
   Auth_.flushLoginFailures(true);
+  Audit_.flushQueue(2027);
   assert.ok(Audit_.verify(2027).ok, 'hash chain intact');
 
   // ---------- 報表匯出次數：同仁 / 主管每 3 小時 3 次，管理員不限 ----------
@@ -281,6 +287,34 @@ const day = (d, p, h = 8, extra = {}) => Object.assign({ date: d, category: 'exe
   await as('owner@3dmove.com.tw');
   for (let i = 0; i < 5; i++) assert.strictEqual((await Api.call('report.person', { memberId: a1.id, fromMonth: 1, toMonth: 1 })).remaining, null, 'admin unlimited');
   assert.strictEqual(Reports_.cleanupTemp(), 0, 'temp cleanup runs');
+
+  // ---------- 登入紀錄不佔寫入鎖：先進暫存區，下一次寫入時依序併入雜湊鏈 ----------
+  Audit_.flushQueue(2027);
+  const a0 = auditSheet.data.length;
+  await as('smartb@3dmove.com.tw');
+  assert.strictEqual(auditSheet.data.length, a0, 'login does not append to AuditLogs directly');
+  assert.strictEqual(queueSheet.data.length - 1, 1, 'login queued');
+  await Api.call('worklog.create', { entries: [day('2027-02-01', p1.id, 2)] });
+  assert.deepStrictEqual(actions().slice(a0 - 1), ['LOGIN_SUCCESS', 'CREATE_LOG'], 'queued login merged before the next write, in order');
+  assert.strictEqual(queueSheet.data.length, 1, 'queue emptied (header only)');
+  assert.ok(Audit_.verify(2027).ok, 'hash chain intact after merge');
+  await as('owner@3dmove.com.tw');
+  const listed = await Api.call('audit.list', { actions: ['LOGIN_SUCCESS'], limit: 5 });
+  assert.strictEqual(listed.rows[0].actor, 'owner@3dmove.com.tw', 'audit.list flushes queue first');
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  assert.strictEqual((await Api.call('audit.list', { actions: ['LOGIN_DENIED_SUMMARY', 'LOGIN_DENIED', 'PERMISSION_DENIED'], from: today, to: today })).rows.every(r => ['LOGIN_DENIED_SUMMARY', 'LOGIN_DENIED', 'PERMISSION_DENIED'].includes(r.action)), true, 'group filter');
+  assert.strictEqual((await Api.call('audit.list', { from: '2099-01-01' })).total, 0, 'date filter');
+
+  // ---------- 帳號被停用：已登入的人下一次操作就被登出 ----------
+  await as('smartb@3dmove.com.tw');
+  const memRows = ss.getSheetByName('Members').data;
+  const sbRow = memRows.find(r => r[3] === 'smartb@3dmove.com.tw');
+  sbRow[5] = 'Disabled';
+  const kicked = await expectErr(Api.call('init.bootstrap', {}), 401, 'disabled user kicked out');
+  assert.ok(/已被停用/.test(kicked.message), kicked.message);
+  sbRow[5] = 'Active';
+  await expectErr(Api.call('init.bootstrap', {}), 401, 'session ended server-side');
+  await expectErr(Api.login(token('smartb@3dmove.com.tw')).then(() => { throw Object.assign(new Error('ok'), { code: 200 }); }), 200, 're-enabled can log in again');
 
   console.log('ALL E2E TESTS PASSED');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

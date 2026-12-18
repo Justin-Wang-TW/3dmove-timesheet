@@ -176,8 +176,43 @@
     }).join('');
   }
 
+  // 稽核紀錄篩選：分類（一次篩多種操作）＋單一操作，顯示中文名稱
+  const AUDIT_LABEL = {
+    LOGIN_SUCCESS: '登入成功', LOGIN_DENIED: '登入被拒', LOGIN_DENIED_SUMMARY: '登入失敗彙總', PERMISSION_DENIED: '權限不足',
+    CREATE_LOG: '新增工時', UPDATE_LOG: '修改工時', DELETE_LOG: '刪除工時', COPY_LOGS: '複製工時', LOCK_LOGS: '鎖定工時', UNLOCK_LOGS: '解鎖工時',
+    MONTH_CLOSE: '月結', MONTH_REOPEN: '取消月結', EXPORT_REPORT: '匯出報表',
+    UPSERT_MEMBER: '人員異動', UPSERT_DEPT: '部門異動',
+    UPSERT_PROJECT: '專案新增／修改', ARCHIVE_PROJECT: '專案封存', SUSPEND_PROJECT: '專案停用', RESUME_PROJECT: '專案啟用',
+    RESTORE_PROJECT: '專案還原', DELETE_PROJECT: '專案刪除',
+    UPSERT_HOLIDAY: '假日新增／修改', DELETE_HOLIDAY: '假日刪除', IMPORT_HOLIDAYS: '匯入政府假日',
+    YEAR_CREATED: '建立年度', YEAR_END_BACKUP: '年終備份', SCHEMA_MIGRATE: '資料表升級', SYSTEM_SETUP: '系統初始化'
+  };
+  const AUDIT_GROUPS = [
+    ['security', '資安事件（登入被拒、登入失敗彙總、權限不足）', ['LOGIN_DENIED', 'LOGIN_DENIED_SUMMARY', 'PERMISSION_DENIED']],
+    ['login', '登入紀錄', ['LOGIN_SUCCESS', 'LOGIN_DENIED', 'LOGIN_DENIED_SUMMARY']],
+    ['export', '報表匯出', ['EXPORT_REPORT']],
+    ['people', '人員與部門異動', ['UPSERT_MEMBER', 'UPSERT_DEPT']],
+    ['worklog', '工時異動', ['CREATE_LOG', 'UPDATE_LOG', 'DELETE_LOG', 'COPY_LOGS', 'LOCK_LOGS', 'UNLOCK_LOGS']],
+    ['month', '月結', ['MONTH_CLOSE', 'MONTH_REOPEN']],
+    ['project', '專案異動', ['UPSERT_PROJECT', 'ARCHIVE_PROJECT', 'SUSPEND_PROJECT', 'RESUME_PROJECT', 'RESTORE_PROJECT', 'DELETE_PROJECT']],
+    ['system', '假日與系統', ['UPSERT_HOLIDAY', 'DELETE_HOLIDAY', 'IMPORT_HOLIDAYS', 'YEAR_CREATED', 'YEAR_END_BACKUP', 'SCHEMA_MIGRATE', 'SYSTEM_SETUP']]
+  ];
+  function fillAuditActions() {
+    const sel = $('audit-action');
+    if (sel.options.length) return;
+    sel.innerHTML = '<option value="">全部操作</option>' +
+      '<optgroup label="依分類">' + AUDIT_GROUPS.map(g => `<option value="grp:${g[0]}">${esc(g[1])}</option>`).join('') + '</optgroup>' +
+      '<optgroup label="單一操作">' + Object.keys(AUDIT_LABEL).map(k => `<option value="${k}">${esc(AUDIT_LABEL[k])}</option>`).join('') + '</optgroup>';
+  }
+
   async function loadAudit() {
-    const res = await Api.call('audit.list', { limit: 300, action: $('audit-action').value, actor: $('audit-actor').value.trim() }, { silent: true });
+    fillAuditActions();
+    const v = $('audit-action').value;
+    const grp = v.startsWith('grp:') ? AUDIT_GROUPS.find(g => g[0] === v.slice(4)) : null;
+    const q = { limit: 300, actor: $('audit-actor').value.trim(), from: $('audit-from').value, to: $('audit-to').value };
+    if (grp) q.actions = grp[2]; else q.action = v;
+    if (q.from && q.to && q.from > q.to) { U.toast('起始日期不可晚於結束日期', false); return; }
+    const res = await Api.call('audit.list', q, { silent: true });
     $('audit-tbody').dataset.loaded = '1';
     const color = { SUCCESS: 'text-emerald-600', DENIED: 'text-rose-600', FAILED: 'text-amber-600' };
     $('audit-tbody').innerHTML = res.rows.length ? res.rows.map(r => {
@@ -185,7 +220,7 @@
       if (summary.length > 140) summary = summary.slice(0, 140) + '…';
       return `<tr class="hover:bg-slate-50 align-top">
         <td class="py-2 px-3 font-mono text-[11px] whitespace-nowrap">${esc(r.ts)}</td><td class="py-2 px-3">${esc(r.actor)}</td><td class="py-2 px-3">${esc(r.role)}</td>
-        <td class="py-2 px-3 font-semibold">${esc(r.action)}</td><td class="py-2 px-3 text-slate-500">${esc(r.table)} ${esc(r.target).slice(0, 60)}</td>
+        <td class="py-2 px-3 font-semibold" title="${esc(r.action)}">${esc(AUDIT_LABEL[r.action] || r.action)}</td><td class="py-2 px-3 text-slate-500">${esc(r.table)} ${esc(r.target).slice(0, 60)}</td>
         <td class="py-2 px-3 font-semibold ${color[r.result] || ''}">${esc(r.result)}</td>
         <td class="py-2 px-3 text-slate-500 break-all max-w-md" title="${esc(r.detail)}">${esc(summary)}</td><td class="py-2 px-3 font-mono text-[10px] text-slate-400">${esc(r.hash)}</td></tr>`;
     }).join('') + (res.total > res.rows.length ? `<tr><td colspan="8" class="py-2 text-center text-slate-400">共 ${res.total} 筆，僅顯示最新 ${res.rows.length} 筆</td></tr>` : '')
