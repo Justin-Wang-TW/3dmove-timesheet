@@ -74,8 +74,9 @@ global.ContentService = { MimeType: { JSON: 'json' }, createTextOutput: s => ({ 
 global.UrlFetchApp = { fetch: (url, opts) => {
   if (url.includes('tokeninfo')) {
     const t = opts.payload.id_token;
-    if (!t.startsWith('tok:')) return { getResponseCode: () => 400, getContentText: () => '{}' };
-    const info = JSON.parse(Buffer.from(t.slice(4), 'base64').toString());
+    const parts = t.split('.');
+    if (parts.length !== 3) return { getResponseCode: () => 400, getContentText: () => '{}' };
+    const info = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
     return { getResponseCode: () => 200, getContentText: () => JSON.stringify(info) };
   }
   // 假日資料來源：由測試設定 global.__holidayFeed = { 2028: [['20280103','0',''], ...] }

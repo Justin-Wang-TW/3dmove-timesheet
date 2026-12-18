@@ -141,6 +141,7 @@
     $('members-permission-banner').classList.toggle('hidden', isAdmin());
     $('auditor-action-panel').classList.toggle('hidden', !isAdmin());
     $('report-panel').classList.toggle('hidden', !isAdmin());
+    $('my-rpt-hint').classList.toggle('hidden', isAdmin()); // 一般同仁、部門主管：只能下載本人報表且有次數限制
     $('summary-ops-head').classList.toggle('hidden', !isAdmin());
     const note = $('manager-readonly-note');
     note.classList.toggle('hidden', !isManager());

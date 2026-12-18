@@ -30,7 +30,7 @@
     $('rpt-from').value = '1'; $('rpt-to').value = String(Math.max(1, currentMonthInYear()));
     $('rpt-member').innerHTML = S().members.map(m => `<option value="${esc(m.id)}">${esc(m.name)}（${esc(m.dept)}）</option>`).join('');
     $('rpt-member').value = S().user.memberId;
-    $('rpt-member').disabled = App.isStaff();
+    $('rpt-member').disabled = !App.isAdmin(); // 後端只允許系統管理員匯出他人報表
     $('rpt-project').innerHTML = projOpts + '<option value="LEAVE">請假 / 補休</option>';
     // 專案關鍵字搜尋（統計篩選與報表匯出）
     if (!projFilter) projFilter = U.selectFilter('filter-project-search', 'filter-project', () => render(), ['all']);
