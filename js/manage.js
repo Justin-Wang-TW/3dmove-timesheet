@@ -335,6 +335,7 @@
     const data = { memberId: $('modal-member-id').value || undefined, name: $('modal-member-name').value.trim(),
       emailPrefix: $('modal-member-email-prefix').value.trim().toLowerCase(), department: $('modal-member-group').value,
       roles: ['admin', 'auditor'].filter(r => $('modal-member-role-' + r).checked),
+      role: $('modal-member-role-admin').checked ? 'admin' : $('modal-member-role-auditor').checked ? 'auditor' : 'staff', // 相容舊版後端
       managedDepts: [...document.querySelectorAll('.managed-cb:checked')].map(cb => cb.value) };
     if (!data.department) { U.toast('請選擇所屬部門（若沒有部門，請先在「部門管理」新增）', false); return; }
     const res = await Api.call('member.upsert', data);
@@ -348,7 +349,8 @@
   };
 
   App.forms['holiday-form'] = async () => {
-    const data = { date: $('hol-date').value, name: $('hol-name').value.trim(), type: $('hol-type').value };
+    const type = $('hol-type').value;
+    const data = { date: $('hol-date').value, name: $('hol-name').value.trim(), type, isOffDay: !['makeup', 'disaster_half'].includes(type) };
     const res = await Api.call('holiday.upsert', data);
     const h = res.holiday;
     S().holidays[h.date] = { name: h.name, off: h.off, type: h.type, source: h.source };
