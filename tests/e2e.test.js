@@ -122,6 +122,76 @@ const day = (d, p, h = 8, extra = {}) => Object.assign({ date: d, category: 'exe
   let v = await Api.call('audit.verify', {});
   assert.ok(v.result.ok, v.result.reason);
 
+  // ---------- 兼任多角色（權限聯集） ----------
+  boot = await as('owner@3dmove.com.tw');
+  const dual = (await Api.call('member.upsert', { name: '雙角色', emailPrefix: 'dual', department: '移動部', roles: ['auditor', 'admin', 'staff'], managedDepts: ['移動部'] })).member;
+  assert.deepStrictEqual(dual.roles, ['admin', 'auditor'], 'roles normalized');
+  assert.strictEqual(dual.role, 'admin');
+  assert.deepStrictEqual(dual.managed, ['移動部'], 'dual managed');
+  assert.ok(__store['1B1pwpKA9fciZczjlhyaMWkdEX3YAV4cs_J9HigEvPPQ'].getSheetByName('Members').data.some(r => r[4] === 'admin,auditor'), 'stored as list');
+  boot = await as('dual@3dmove.com.tw');
+  assert.strictEqual(boot.user.role, 'admin');
+  assert.deepStrictEqual(boot.user.roles, ['admin', 'auditor']);
+  assert.deepStrictEqual(boot.user.managedDepts, ['移動部']);
+  assert.ok(boot.members.length >= 5, 'dual sees everyone');
+  await Api.call('audit.list', {});
+  // 降為只有部門主管 → 只看管轄部門、不能做管理操作
+  boot = await as('owner@3dmove.com.tw');
+  await Api.call('member.upsert', { memberId: dual.id, name: '雙角色', emailPrefix: 'dual', department: '移動部', roles: ['auditor'], managedDepts: ['移動部'] });
+  boot = await as('dual@3dmove.com.tw');
+  assert.strictEqual(boot.user.role, 'auditor');
+  assert.ok(boot.members.every(m => m.dept === '移動部'), 'auditor-only sees own dept');
+  await expectErr(Api.call('audit.list', {}), 403, 'auditor-only audit');
+  // 舊版單一 role 參數仍可用；最後一位管理員保護對兼任也有效
+  boot = await as('owner@3dmove.com.tw');
+  await expectErr(Api.call('member.upsert', { memberId: boot.user.memberId, name: '系統管理員', emailPrefix: 'owner', department: '管理部', roles: ['auditor'] }), 409, 'last admin via roles');
+  await Api.call('member.upsert', { memberId: boot.user.memberId, name: '系統管理員', emailPrefix: 'owner', department: '管理部', roles: ['admin', 'auditor'], managedDepts: ['管理部'] });
+  boot = await Api.call('init.bootstrap', {});
+  assert.deepStrictEqual(boot.user.roles, ['admin', 'auditor']);
+
+  // ---------- 專案停用 ----------
+  const p2 = (await Api.call('project.upsert', { category: 'execution', name: '待結案專案' })).project;
+  boot = await as('mova@3dmove.com.tw');
+  const s1 = await Api.call('worklog.create', { entries: [day('2027-02-02', p2.id, 3)] });
+  boot = await as('owner@3dmove.com.tw');
+  const sp = await Api.call('project.suspend', { projectId: p2.id, suspend: true });
+  assert.strictEqual(sp.project.status, 'Suspended');
+  await expectErr(Api.call('worklog.create', { entries: [day('2027-02-03', p2.id, 1, { memberId: a1.id })] }), 423, 'admin create on suspended');
+  await expectErr(Api.call('worklog.delete', { logId: s1.created[0].id }), 423, 'admin delete on suspended');
+  boot = await as('mova@3dmove.com.tw');
+  await expectErr(Api.call('worklog.create', { entries: [day('2027-02-03', p2.id, 1)] }), 423, 'staff create on suspended');
+  await expectErr(Api.call('worklog.update', { logId: s1.created[0].id, hours: 4 }), 423, 'staff update on suspended');
+  const cp = await Api.call('worklog.copy', { mode: 'day', targetDate: '2027-02-03' });
+  assert.strictEqual(cp.created.length, 0, 'copy skips suspended project');
+  await expectErr(Api.call('project.suspend', { projectId: p2.id, suspend: false }), 403, 'staff cannot resume');
+  boot = await as('owner@3dmove.com.tw');
+  assert.strictEqual(boot.projects.find(p => p.id === p2.id).status, 'Suspended');
+  await Api.call('project.suspend', { projectId: p2.id, suspend: false });
+  boot = await as('mova@3dmove.com.tw');
+  await Api.call('worklog.update', { logId: s1.created[0].id, hours: 4 });
+  boot = await as('owner@3dmove.com.tw');
+  await Api.call('project.suspend', { projectId: p2.id, suspend: true }); // 帶到隔年仍為停用
+
+  // ---------- 假日：類型與政府資料匯入 ----------
+  const tp = await Api.call('holiday.upsert', { date: '2027-08-02', name: '颱風假', type: 'disaster' });
+  assert.deepStrictEqual([tp.holiday.off, tp.holiday.type, tp.holiday.source], [true, 'disaster', 'manual']);
+  await Api.call('holiday.upsert', { date: '2027-07-06', name: '公司上班日', type: 'makeup' });
+  global.__holidayFeed = { 2027: [['20270101', '2', '開國紀念日'], ['20270102', '2', ''], ['20270104', '0', ''], ['20270208', '2', '春節'],
+    ['20270220', '0', '補行上班'], ['20270705', '2', '測試新假日'], ['20270706', '2', '測試衝突']] };
+  let pv = await Api.call('holiday.importPreview', {});
+  assert.deepStrictEqual(pv.count, { new: 2, same: 2, update: 0, conflict: 1, remove: 0 }, JSON.stringify(pv.count));
+  const im = await Api.call('holiday.import', {});
+  assert.strictEqual(im.count.new, 2);
+  assert.ok(im.holidays.find(h => h.date === '2027-02-20' && !h.off && h.type === 'makeup' && h.source === 'official'));
+  assert.strictEqual(im.holidays.find(h => h.date === '2027-07-06').type, 'makeup', 'manual kept on conflict');
+  global.__holidayFeed[2027] = global.__holidayFeed[2027].filter(r => r[0] !== '20270705');
+  pv = await Api.call('holiday.importPreview', {});
+  assert.strictEqual(pv.count.remove, 1, 'official removed upstream');
+  await Api.call('holiday.import', {});
+  boot = await Api.call('init.bootstrap', {});
+  assert.ok(!boot.holidays.some(h => h.date === '2027-07-05'));
+  global.__holidayFeed[2028] = [['20280103', '2', '測試假日'], ['20280108', '0', '補行上班']];
+
   // ---------- 既有資料庫自動升級（模擬舊版結構） ----------
   const y = await Api.call('year.createNext', {});
   const ss28 = SpreadsheetApp.openById(getYearIndex_()['2028']);
@@ -129,6 +199,9 @@ const day = (d, p, h = 8, extra = {}) => Object.assign({ date: d, category: 'exe
   const memSheet = ss28.getSheetByName('Members');
   const mgrRow = memSheet.data.find(r => r[0] === mgr.id);
   assert.ok(String(mgrRow[8]).includes('智慧運輸部'), 'managed carried');
+  assert.strictEqual(ss28.getSheetByName('Holidays').data.length - 1, 2, '2028 holidays imported from gov');
+  assert.ok(ss28.getSheetByName('Projects').data.some(r => r[3] === '待結案專案' && r[4] === 'Suspended'), 'suspended carried');
+  assert.ok(ss28.getSheetByName('Members').data.some(r => r[4] === 'admin,auditor'), 'dual roles carried');
 
   // 模擬 v1 資料庫：移除 Departments、Members 少一欄、未標記版本
   const ssOld = SpreadsheetApp.create('old'); __props.YEAR_INDEX = JSON.stringify(Object.assign(getYearIndex_(), { 2029: ssOld.getId() }));
@@ -140,6 +213,13 @@ const day = (d, p, h = 8, extra = {}) => Object.assign({ date: d, category: 'exe
   assert.ok(ssOld.getSheetByName('Departments'), 'migration created Departments');
   assert.deepStrictEqual(ssOld.getSheetByName('Departments').data.slice(1).map(r => r[1]), ['規劃部'], 'seeded from members');
   assert.strictEqual(ssOld.getSheetByName('Members').data[0][8], 'ManagedDepts');
+
+  // 每月排程：2029 年度（模擬舊庫）沒有官方假日 → 自動匯入並寄信
+  global.__holidayFeed[2029] = [['20290102', '2', '測試']];
+  const before = MailApp.sent.length;
+  jobMonthly();
+  assert.strictEqual(ssOld.getSheetByName('Holidays').data.length - 1, 1, 'monthly auto import');
+  assert.ok(MailApp.sent.slice(before).some(m => m.subject.includes('2029')), 'admin notified');
 
   console.log('ALL E2E TESTS PASSED');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

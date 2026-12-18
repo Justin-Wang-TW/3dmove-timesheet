@@ -434,7 +434,7 @@
           <div>
             <h2 class="text-base font-bold text-slate-800"><span class="js-year"></span> 年 同仁名冊與企業信箱綁定</h2>
             <p class="text-xs text-slate-500 mt-0.5">只有登錄於名冊且狀態為「啟用」的 @3dmove.com.tw 帳號可以登入。新增、編輯、停用同仁需重新進行 Google 驗證。</p>
-            <p class="text-xs text-slate-500 mt-1"><b>系統管理員</b>：所有權限　<b>部門主管</b>：填報本人工時＋唯讀檢閱管轄部門統計　<b>一般同仁</b>：填報本人工時＋下載本人報表</p>
+            <p class="text-xs text-slate-500 mt-1"><b>系統管理員</b>：所有權限　<b>部門主管</b>：填報本人工時＋唯讀檢閱管轄部門統計　<b>一般同仁</b>：填報本人工時＋下載本人報表　<b>兼任</b>：可同時勾選多個角色，權限取聯集</p>
           </div>
           <div class="admin-only hidden"><button data-action="member-add" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-user-plus mr-1"></i>新增同仁帳號</button></div>
         </div>
@@ -468,7 +468,7 @@
           </div>
           <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
             <h3 class="font-bold text-slate-800 text-sm"><i class="fa-solid fa-calendar-plus mr-1 text-emerald-600"></i>年度管理</h3>
-            <p class="text-xs text-slate-500">每年 12 月 1 日系統會自動建立隔年度資料庫，帶入啟用中的同仁與進行中的專案，共用權限比照前一年度。也可以由管理員提前手動建立。</p>
+            <p class="text-xs text-slate-500">每年 12 月 1 日系統會自動建立隔年度資料庫，帶入啟用中的同仁、進行中與停用的專案及政府公告的國定假日，共用權限比照前一年度。也可以由管理員提前手動建立。</p>
             <div id="year-list" class="text-xs text-slate-600"></div>
             <button data-action="year-create" class="admin-only hidden px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"><i class="fa-solid fa-plus mr-1"></i>立即建立下一年度</button>
           </div>
@@ -477,13 +477,23 @@
         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-bold text-slate-800 text-sm"><i class="fa-regular fa-calendar-xmark mr-1 text-rose-500"></i><span class="js-year"></span> 年國定假日與補班日</h3>
-            <form id="holiday-form" class="admin-only hidden flex flex-wrap items-center gap-2">
-              <input type="date" id="hol-date" class="filter-input" required>
-              <input type="text" id="hol-name" maxlength="60" placeholder="節日名稱" class="filter-input" required>
-              <select id="hol-off" class="filter-input"><option value="1">放假</option><option value="0">補班日（需上班）</option></select>
-              <button type="submit" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold">新增 / 更新</button>
-            </form>
+            <div class="admin-only hidden flex flex-wrap items-center gap-2">
+              <form id="holiday-form" class="flex flex-wrap items-center gap-2">
+                <input type="date" id="hol-date" class="filter-input" required>
+                <input type="text" id="hol-name" maxlength="60" placeholder="名稱（例：颱風假）" class="filter-input" required>
+                <select id="hol-type" class="filter-input">
+                  <option value="holiday">國定假日（放假）</option>
+                  <option value="makeup">補班日（需上班）</option>
+                  <option value="disaster">停班停課・全天（放假）</option>
+                  <option value="disaster_half">停班停課・僅下午（仍算工作日）</option>
+                  <option value="company">公司特休日（放假）</option>
+                </select>
+                <button type="submit" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold">新增 / 更新</button>
+              </form>
+              <button data-action="holiday-import" class="px-3 py-1.5 border border-sky-300 text-sky-700 hover:bg-sky-50 rounded-lg text-xs font-semibold"><i class="fa-solid fa-cloud-arrow-down mr-1"></i>從政府資料匯入</button>
+            </div>
           </div>
+          <p class="text-[11px] text-slate-500">「從政府資料匯入」會讀取人事行政總處的政府行政機關辦公日曆表，先預覽再寫入；手動設定（例如颱風假）不會被覆蓋。每年 12 月 1 日建立新年度時也會自動匯入。</p>
           <div id="holiday-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"></div>
         </div>
 
@@ -495,7 +505,7 @@
                 <option value="">全部操作</option>
                 <option>LOGIN_SUCCESS</option><option>LOGIN_DENIED</option><option>PERMISSION_DENIED</option><option>CREATE_LOG</option><option>UPDATE_LOG</option>
                 <option>DELETE_LOG</option><option>COPY_LOGS</option><option>LOCK_LOGS</option><option>UNLOCK_LOGS</option><option>MONTH_CLOSE</option><option>MONTH_REOPEN</option>
-                <option>UPSERT_PROJECT</option><option>ARCHIVE_PROJECT</option><option>UPSERT_MEMBER</option><option>UPSERT_HOLIDAY</option><option>EXPORT_REPORT</option><option>YEAR_CREATED</option>
+                <option>UPSERT_PROJECT</option><option>ARCHIVE_PROJECT</option><option>SUSPEND_PROJECT</option><option>RESUME_PROJECT</option><option>UPSERT_MEMBER</option><option>UPSERT_HOLIDAY</option><option>IMPORT_HOLIDAYS</option><option>EXPORT_REPORT</option><option>YEAR_CREATED</option>
               </select>
               <input type="text" id="audit-actor" placeholder="操作者信箱" class="filter-input">
               <button data-action="audit-load" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold">查詢</button>
@@ -541,8 +551,12 @@
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div><label class="form-label">所屬部門 <span class="text-rose-500">*</span></label><select id="modal-member-group" class="form-input" required></select></div>
-          <div><label class="form-label">系統授權等級</label>
-            <select id="modal-member-role" data-change="member-role" class="form-input"><option value="staff">一般同仁（填報本人工時）</option><option value="auditor">部門主管（＋檢閱部門統計）</option><option value="admin">系統管理員（所有權限）</option></select></div>
+          <div><label class="form-label">系統授權角色（可兼任，權限取聯集）</label>
+            <div class="space-y-1.5 text-xs pt-1">
+              <label class="flex items-center gap-1.5"><input type="checkbox" id="modal-member-role-admin" class="rounded"> 系統管理員（所有權限）</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" id="modal-member-role-auditor" data-change="member-role" class="rounded"> 部門主管（＋檢閱管轄部門統計）</label>
+              <p class="text-[11px] text-slate-400">都不勾選＝一般同仁（填報本人工時）</p>
+            </div></div>
         </div>
         <div id="modal-member-managed-wrap" class="hidden p-3 bg-sky-50 border border-sky-200 rounded-lg">
           <label class="form-label">管轄部門（可複選；部門主管只能檢閱這些部門同仁的工時統計）</label>
@@ -597,7 +611,7 @@
   <div id="confirm-modal" class="modal hidden z-[60]">
     <div class="modal-card">
       <h3 id="confirm-title" class="font-bold text-slate-800 text-base mb-2"></h3>
-      <p id="confirm-message" class="text-sm text-slate-600 whitespace-pre-line"></p>
+      <p id="confirm-message" class="text-sm text-slate-600 whitespace-pre-line max-h-[60vh] overflow-y-auto"></p>
       <div id="confirm-input-wrap" class="hidden mt-3"><label id="confirm-input-label" class="form-label"></label><input type="text" id="confirm-input" maxlength="300" class="form-input"></div>
       <div class="flex justify-end gap-2 mt-5">
         <button id="confirm-cancel" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-50">取消</button>

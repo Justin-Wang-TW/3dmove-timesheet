@@ -27,7 +27,7 @@
   function projectOptions(cat, keepId, q) {
     const list = projectList(cat, keepId, q);
     if (!list.length) return q ? '<option value="">（查無符合關鍵字的專案）</option>' : '<option value="">（此類別尚無進行中專案，請管理員建立）</option>';
-    return list.map(p => `<option value="${esc(p.id)}">[${esc(p.code)}] ${esc(p.name)}${q ? '（' + CAT_SHORT[p.cat] + '）' : ''}${p.status !== 'Active' ? '（已封存）' : ''}</option>`).join('');
+    return list.map(p => `<option value="${esc(p.id)}">[${esc(p.code)}] ${esc(p.name)}${q ? '（' + CAT_SHORT[p.cat] + '）' : ''}${p.status !== 'Active' ? '（' + (p.status === 'Suspended' ? '已停用' : '已封存') + '）' : ''}</option>`).join('');
   }
 
   // 每組「性質 / 專案 / 搜尋框」的對應
@@ -170,7 +170,7 @@
     $('form-roc-date').textContent = `（${U.rocLong(ds)}・星期${U.WEEK[U.dow(ds)]}）`;
     const hol = S().holidays[ds];
     const hi = $('calendar-holiday-info');
-    if (hol) { hi.classList.remove('hidden'); hi.innerHTML = `<i class="fa-solid fa-star text-rose-500 mr-1.5"></i><b>${hol.off ? '國定假日' : '補班日'}：</b>${esc(hol.name)}`; }
+    if (hol) { hi.classList.remove('hidden'); hi.innerHTML = `<i class="fa-solid fa-star text-rose-500 mr-1.5"></i><b>${App.HOLIDAY_TYPE_LABEL[hol.type] || (hol.off ? '國定假日' : '補班日')}：</b>${esc(hol.name)}`; }
     else hi.classList.add('hidden');
 
     const logs = memberLogs(ds);

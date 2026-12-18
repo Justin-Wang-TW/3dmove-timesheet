@@ -11,22 +11,29 @@
     const showArchived = $('show-archived').checked;
     ['execution', 'bidding', 'other'].forEach(cat => {
       const all = S().projects.filter(p => p.cat === cat);
-      const items = all.filter(p => showArchived || p.status === 'Active');
-      $(`badge-count-${cat}`).textContent = `${all.filter(p => p.status === 'Active').length} ${cat === 'other' ? '項' : '案'}`;
+      // 停用中的專案一律顯示（方便管理員重新啟用）；封存的專案需勾選「顯示已封存」
+      const items = all.filter(p => showArchived || p.status !== 'Archived');
+      const nSuspended = all.filter(p => p.status === 'Suspended').length;
+      $(`badge-count-${cat}`).textContent = `${all.filter(p => p.status !== 'Archived').length} ${cat === 'other' ? '項' : '案'}${nSuspended ? `（停用 ${nSuspended}）` : ''}`;
       const box = $(`list-${cat}-projects`);
       if (!items.length) { box.innerHTML = '<div class="py-6 text-center text-slate-400 text-xs"><i class="fa-regular fa-folder-open text-xl mb-1 opacity-40"></i><p>目前尚無項目</p></div>'; return; }
       box.innerHTML = items.map(p => {
-        const archived = p.status !== 'Active';
+        const archived = p.status === 'Archived', suspended = p.status === 'Suspended';
         const hours = S().logs.filter(l => l.p === p.id).reduce((s, l) => s + l.h, 0);
+        // 停用 / 啟用切換鍵：只開放給執行案（已完成驗收、等待請領尾款的過渡期間）
+        const toggle = cat === 'execution' && !archived
+          ? `<button data-action="project-suspend" data-id="${esc(p.id)}" data-op="${suspended ? 'resume' : 'suspend'}" title="${suspended ? '啟用（恢復開放填報）' : '停用（暫停所有同仁填報）'}" class="w-6 h-6 rounded ${suspended ? 'text-slate-400 hover:text-emerald-600' : 'text-emerald-600 hover:text-amber-600'}"><i class="fa-solid ${suspended ? 'fa-toggle-off' : 'fa-toggle-on'} text-[13px]"></i></button>` : '';
         const ops = App.isAdmin() ? `<div class="flex items-center gap-1 shrink-0">
             ${archived ? `<button data-action="project-restore" data-id="${esc(p.id)}" title="恢復" class="w-6 h-6 rounded text-slate-400 hover:text-emerald-600"><i class="fa-solid fa-rotate-left text-[11px]"></i></button>`
-                       : `<button data-action="project-edit" data-id="${esc(p.id)}" title="編輯" class="w-6 h-6 rounded text-slate-400 hover:text-sky-600"><i class="fa-regular fa-pen-to-square text-[11px]"></i></button>
+                       : `${toggle}<button data-action="project-edit" data-id="${esc(p.id)}" title="編輯" class="w-6 h-6 rounded text-slate-400 hover:text-sky-600"><i class="fa-regular fa-pen-to-square text-[11px]"></i></button>
                           <button data-action="project-archive" data-id="${esc(p.id)}" title="刪除 / 封存" class="w-6 h-6 rounded text-slate-400 hover:text-rose-600"><i class="fa-regular fa-trash-can text-[11px]"></i></button>`}
           </div>` : '<span class="text-slate-300 text-[11px]"><i class="fa-solid fa-lock"></i></span>';
-        return `<div class="p-2.5 border rounded-xl flex items-center justify-between text-xs ${archived ? 'bg-slate-100/60 border-dashed border-slate-300 opacity-70' : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100'}">
-          <div class="space-y-0.5 min-w-0 max-w-[80%]">
+        const box = archived ? 'bg-slate-100/60 border-dashed border-slate-300 opacity-70'
+          : suspended ? 'bg-amber-50/60 border-amber-200' : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100';
+        return `<div class="p-2.5 border rounded-xl flex items-center justify-between text-xs ${box}">
+          <div class="space-y-0.5 min-w-0 max-w-[75%]">
             <div class="flex items-center gap-1.5"><span class="font-mono text-[10px] text-slate-500 font-semibold bg-slate-200/70 px-1.5 py-0.5 rounded">${esc(p.code)}</span>
-              ${archived ? '<span class="text-[10px] text-slate-500">已封存</span>' : ''}${hours ? `<span class="text-[10px] text-sky-600">${U.fmtH(hours)}h</span>` : ''}</div>
+              ${archived ? '<span class="text-[10px] text-slate-500">已封存</span>' : ''}${suspended ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">停用中</span>' : ''}${hours ? `<span class="text-[10px] text-sky-600">${U.fmtH(hours)}h</span>` : ''}</div>
             <p class="font-semibold text-slate-800 truncate" title="${esc(p.name)}">${esc(p.name)}</p>
           </div>${ops}</div>`;
       }).join('');
@@ -54,6 +61,7 @@
     const box = $('members-grid-container');
     if (!S().members.length) { box.innerHTML = '<div class="col-span-full py-8 text-center text-slate-400 text-xs">尚未建立人員名冊</div>'; return; }
     const badge = { admin: 'bg-sky-100 text-sky-800', auditor: 'bg-amber-100 text-amber-800', staff: 'bg-slate-100 text-slate-600' };
+    const rolesOf = (m) => m.roles || [m.role];
     box.innerHTML = S().members.map(m => {
       const ml = S().logs.filter(l => l.m === m.id);
       const hours = ml.reduce((s, l) => s + l.h, 0), locked = ml.filter(l => l.l).length;
@@ -72,11 +80,11 @@
             <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 font-bold flex items-center justify-center text-sm border border-indigo-100 shrink-0">${esc((m.dept || '員').slice(0, 2))}</div>
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap"><h4 class="font-bold text-sm text-slate-800">${esc(m.name)}</h4>
-                <span class="text-[10px] px-2 py-0.5 rounded font-bold ${badge[m.role]}">${esc(App.ROLE_LABEL[m.role])}</span>
+                ${rolesOf(m).map(r => `<span class="text-[10px] px-2 py-0.5 rounded font-bold ${badge[r]}">${esc(App.ROLE_LABEL[r])}</span>`).join('')}
                 ${disabled ? '<span class="text-[10px] px-2 py-0.5 rounded bg-slate-200 text-slate-600">已停用</span>' : ''}${self ? '<span class="text-[10px] text-sky-600">（您）</span>' : ''}</div>
               <p class="text-[11px] font-mono text-slate-500 mt-0.5 truncate"><i class="fa-solid fa-envelope text-slate-400 text-[10px] mr-1"></i>${esc(m.email)}</p>
               <p class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid fa-building text-slate-400 text-[10px] mr-1"></i>${esc(m.dept || '（未設定部門）')}</p>
-              ${m.role === 'auditor' ? `<p class="text-[11px] text-sky-700 mt-0.5"><i class="fa-solid fa-eye text-[10px] mr-1"></i>管轄：${esc((m.managed || []).join('、') || m.dept)}</p>` : ''}
+              ${rolesOf(m).includes('auditor') ? `<p class="text-[11px] text-sky-700 mt-0.5"><i class="fa-solid fa-eye text-[10px] mr-1"></i>管轄：${esc((m.managed || []).join('、') || m.dept)}</p>` : ''}
             </div>
           </div>${ops}
         </div>
@@ -98,7 +106,9 @@
       ? '<option value="">請選擇部門</option>' + opts.map(n => `<option value="${esc(n)}">${esc(n)}${active.includes(n) ? '' : '（已停用）'}</option>`).join('')
       : '<option value="">（尚無部門，請先在「部門管理」新增）</option>';
     $('modal-member-group').value = m ? (m.dept || '') : '';
-    $('modal-member-role').value = m ? m.role : 'staff';
+    const mr = m ? (m.roles || [m.role]) : [];
+    $('modal-member-role-admin').checked = mr.includes('admin');
+    $('modal-member-role-auditor').checked = mr.includes('auditor');
     const managed = m && m.managed && m.managed.length ? m.managed : (m && m.dept ? [m.dept] : []);
     $('modal-member-managed').innerHTML = active.length ? active.map(n =>
       `<label class="inline-flex items-center gap-1.5"><input type="checkbox" class="rounded managed-cb" value="${esc(n)}" ${managed.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('')
@@ -110,7 +120,7 @@
   }
 
   function toggleManaged() {
-    $('modal-member-managed-wrap').classList.toggle('hidden', $('modal-member-role').value !== 'auditor');
+    $('modal-member-managed-wrap').classList.toggle('hidden', !$('modal-member-role-auditor').checked);
   }
 
   // ---------- 部門管理 ----------
@@ -119,7 +129,7 @@
     if (!S().departments.length) { box.innerHTML = '<p class="col-span-full text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">尚未建立任何部門，請先新增部門，再到名冊為同仁指定所屬部門。</p>'; return; }
     box.innerHTML = S().departments.map(d => {
       const members = S().members.filter(m => m.dept === d.name);
-      const mgrs = S().members.filter(m => m.role === 'auditor' && (m.managed || []).includes(d.name));
+      const mgrs = S().members.filter(m => (m.roles || [m.role]).includes('auditor') && (m.managed || []).includes(d.name));
       const off = d.status !== 'Active';
       return `<div class="p-2.5 rounded-xl border text-xs ${off ? 'border-dashed border-slate-300 bg-slate-50 opacity-70' : 'border-slate-200 bg-slate-50'}">
         <div class="flex items-center justify-between gap-1">
@@ -150,10 +160,18 @@
   function renderHolidays() {
     const list = Object.keys(S().holidays).sort();
     if (!list.length) { $('holiday-list').innerHTML = `<p class="col-span-full text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${S().year} 年尚未建立國定假日，請管理員依人事行政總處辦公日曆表新增（週末預設為休假日）。</p>`; return; }
+    const style = {
+      holiday: ['bg-rose-50/60 border-rose-100', 'text-rose-700', ''],
+      makeup: ['bg-violet-50 border-violet-200', 'text-violet-700', '補班'],
+      disaster: ['bg-orange-50 border-orange-200', 'text-orange-700', '停班停課'],
+      disaster_half: ['bg-orange-50 border-orange-200', 'text-orange-700', '停班停課（下午）'],
+      company: ['bg-emerald-50 border-emerald-200', 'text-emerald-700', '公司特休']
+    };
     $('holiday-list').innerHTML = list.map(d => {
       const h = S().holidays[d];
-      return `<div class="flex items-center justify-between p-2 rounded-lg border text-xs ${h.off ? 'bg-rose-50/60 border-rose-100' : 'bg-violet-50 border-violet-200'}">
-        <div><span class="font-mono text-slate-600">${d.slice(5)}（${U.WEEK[U.dow(d)]}）</span> <span class="font-medium ${h.off ? 'text-rose-700' : 'text-violet-700'}">${esc(h.name)}</span>${h.off ? '' : ' <span class="text-[10px] text-violet-600">補班</span>'}</div>
+      const st = style[h.type] || (h.off ? style.holiday : style.makeup);
+      return `<div class="flex items-center justify-between p-2 rounded-lg border text-xs ${st[0]}">
+        <div><span class="font-mono text-slate-600">${d.slice(5)}（${U.WEEK[U.dow(d)]}）</span> <span class="font-medium ${st[1]}">${esc(h.name)}</span>${st[2] ? ` <span class="text-[10px] ${st[1]}">${st[2]}</span>` : ''}${h.source === 'official' ? ' <i class="fa-solid fa-landmark text-[9px] text-slate-400" title="政府資料匯入"></i>' : ''}</div>
         ${App.isAdmin() ? `<button data-action="holiday-delete" data-date="${d}" class="text-slate-400 hover:text-rose-600 px-1"><i class="fa-solid fa-xmark"></i></button>` : ''}</div>`;
     }).join('');
   }
@@ -189,6 +207,36 @@
       const res = await Api.call('project.archive', { projectId: p.id });
       if (res.archived) p.status = 'Archived'; else S().projects = S().projects.filter(x => x.id !== p.id);
       Log.init(); Stats.populateFilters(); renderProjects(); App.checkSetupGuidance(); U.toast(res.message);
+    },
+    'project-suspend': async (el) => {
+      const p = App.projectById(el.dataset.id); if (!p) return;
+      const suspend = el.dataset.op === 'suspend';
+      const ok = await U.confirmDialog({ title: suspend ? '停用專案' : '啟用專案', danger: suspend, okText: suspend ? '停用' : '啟用',
+        message: suspend ? `停用「${p.name}」後：\n・所有同仁（含系統管理員）都不能再填報、修改或刪除此專案的工時\n・已登記的工時與統計照常保留\n・之後可隨時再啟用，或改為封存`
+                         : `啟用「${p.name}」後，同仁可以再選擇此專案填報工時。` });
+      if (!ok) return;
+      const res = await Api.call('project.suspend', { projectId: p.id, suspend });
+      upsertLocalProject(res.project); Log.init(); Stats.populateFilters(); renderProjects(); U.toast(res.message);
+    },
+    'holiday-import': async () => {
+      const pv = await Api.call('holiday.importPreview', {}, { loadingText: '正在讀取政府辦公日曆表…' });
+      const label = { new: '新增', update: '更新', remove: '移除', conflict: '保留手動設定' };
+      const lines = pv.items.filter(i => i.status !== 'same').map(i =>
+        `${label[i.status]}｜${i.date}（${U.WEEK[U.dow(i.date)]}）${i.off ? '放假' : '補班'}：${i.name}${i.current && i.status !== 'remove' ? `（目前：${i.current}）` : ''}`);
+      const changes = pv.count.new + pv.count.update + pv.count.remove;
+      if (!changes) {
+        await U.confirmDialog({ title: `${pv.year} 年政府辦公日曆表`, okText: '知道了',
+          message: `來源：${pv.source}\n目前資料已與政府公告一致，不需要更新。` + (pv.count.conflict ? `\n\n以下日期與手動設定不同，已保留手動設定：\n${lines.join('\n')}` : '') });
+        return;
+      }
+      const ok = await U.confirmDialog({ title: `匯入 ${pv.year} 年國定假日與補班日`, okText: `確認匯入 ${changes} 筆`,
+        message: `來源：${pv.source}\n新增 ${pv.count.new}、更新 ${pv.count.update}、移除 ${pv.count.remove}` +
+          (pv.count.conflict ? `、保留手動設定 ${pv.count.conflict}` : '') + `、相同 ${pv.count.same}\n\n${lines.join('\n')}` });
+      if (!ok) return;
+      const res = await Api.call('holiday.import', {}, { loadingText: '正在匯入…' });
+      S().holidays = {};
+      res.holidays.forEach(h => { S().holidays[h.date] = { name: h.name, off: h.off, type: h.type, source: h.source }; });
+      renderHolidays(); Log.render(); U.toast(res.message);
     },
     'project-restore': async (el) => {
       const res = await Api.call('project.restore', { projectId: el.dataset.id });
@@ -228,7 +276,7 @@
     },
     'year-create': async () => {
       const next = S().year + 1;
-      if (!(await U.confirmDialog({ title: `建立 ${next} 年度`, message: `將建立 ${next} 年度資料庫，帶入目前啟用中的同仁與進行中的專案，共用權限比照 ${S().year} 年度。\n接下來需要重新進行 Google 驗證。` }))) return;
+      if (!(await U.confirmDialog({ title: `建立 ${next} 年度`, message: `將建立 ${next} 年度資料庫，帶入目前啟用中的同仁、進行中與停用的專案，共用權限比照 ${S().year} 年度。\n接下來需要重新進行 Google 驗證。` }))) return;
       const res = await Api.call('year.createNext', {}, { loadingText: `正在建立 ${next} 年度資料庫…` });
       if (!S().years.includes(next)) S().years.push(next);
       await App.load(S().year);
@@ -286,7 +334,7 @@
   App.forms['member-form'] = async () => {
     const data = { memberId: $('modal-member-id').value || undefined, name: $('modal-member-name').value.trim(),
       emailPrefix: $('modal-member-email-prefix').value.trim().toLowerCase(), department: $('modal-member-group').value,
-      role: $('modal-member-role').value,
+      roles: ['admin', 'auditor'].filter(r => $('modal-member-role-' + r).checked),
       managedDepts: [...document.querySelectorAll('.managed-cb:checked')].map(cb => cb.value) };
     if (!data.department) { U.toast('請選擇所屬部門（若沒有部門，請先在「部門管理」新增）', false); return; }
     const res = await Api.call('member.upsert', data);
@@ -294,15 +342,16 @@
     if (i >= 0) S().members[i] = res.member; else S().members.push(res.member);
     if (data.memberId) S().logs.forEach(l => { if (l.m === res.member.id) l.mn = res.member.name; });
     $('member-modal').classList.add('hidden');
-    if (res.member.id === S().user.memberId && res.member.role !== S().user.role) { await App.load(S().year); }
+    if (res.member.id === S().user.memberId && (res.member.roles || []).join() !== App.roles().join()) { await App.load(S().year); }
     else { Log.init(); Stats.populateFilters(); renderMembers(); renderDepts(); App.checkSetupGuidance(); }
     U.toast(res.message);
   };
 
   App.forms['holiday-form'] = async () => {
-    const data = { date: $('hol-date').value, name: $('hol-name').value.trim(), isOffDay: $('hol-off').value === '1' };
+    const data = { date: $('hol-date').value, name: $('hol-name').value.trim(), type: $('hol-type').value };
     const res = await Api.call('holiday.upsert', data);
-    S().holidays[res.holiday.date] = { name: res.holiday.name, off: res.holiday.off };
+    const h = res.holiday;
+    S().holidays[h.date] = { name: h.name, off: h.off, type: h.type, source: h.source };
     $('hol-name').value = '';
     renderHolidays(); Log.render(); U.toast(res.message);
   };

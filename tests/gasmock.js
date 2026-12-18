@@ -12,6 +12,7 @@ Object.assign(Utilities, {
   formatDate: fmt,
   base64Encode: b => Buffer.from(b.map ? b.map(x => x & 255) : b).toString('base64'),
   zip: (blobs, name) => mkBlob(Buffer.from('ZIP:' + blobs.length), name),
+  parseCsv: (text) => text.split(/\r?\n/).filter(l => l.length).map(l => l.split(',')),
 });
 function mkBlob(buf, name, type) { let n = name, t = type; return { getBytes: () => Array.from(buf), getName: () => n, setName(x) { n = x; return this; }, getContentType: () => t, setContentType(x) { t = x; return this; } }; }
 
@@ -77,5 +78,17 @@ global.UrlFetchApp = { fetch: (url, opts) => {
     const info = JSON.parse(Buffer.from(t.slice(4), 'base64').toString());
     return { getResponseCode: () => 200, getContentText: () => JSON.stringify(info) };
   }
+  // 假日資料來源：由測試設定 global.__holidayFeed = { 2028: [['20280103','0',''], ...] }
+  const feed = global.__holidayFeed || {};
+  if (url.includes('data.gov.tw/api')) {
+    const dist = Object.keys(feed).map(y => ({ resourceDescription: (y - 1911) + '年中華民國政府行政機關辦公日曆表', resourceFormat: 'CSV', resourceDownloadUrl: 'https://www.dgpa.gov.tw/csv/' + y }));
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ success: true, result: { distribution: dist } }) };
+  }
+  if (url.includes('dgpa.gov.tw/csv/')) {
+    const y = url.split('/').pop();
+    const csv = '\uFEFF西元日期,星期,是否放假,備註\n' + feed[y].map(r => [r[0], '一', r[1], r[2]].join(',')).join('\n');
+    return { getResponseCode: () => 200, getBlob: () => ({ getDataAsString: () => csv }) };
+  }
+  if (url.includes('jsdelivr')) return { getResponseCode: () => 404, getContentText: () => '' };
   return { getResponseCode: () => 200, getBlob: () => mkBlob(Buffer.from('PK-xlsx'), 'x', 'x') };
 } };
