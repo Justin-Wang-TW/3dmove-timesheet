@@ -10,6 +10,11 @@
 (function () {
   'use strict';
 
+  // ====== 開放範圍 ======
+  // true：內容內部審閱中，只有系統管理員看得到「使用說明」按鈕，登入頁的「登入遇到問題？」連結也隱藏
+  // 審閱完成要開放給所有同仁時，改成 false 即可
+  const ADMIN_ONLY = true;
+
   // ====== 公司規定（尚待提供，請替換【待補】文字）======
   const COMPANY = {
     contact: '【待補：系統管理員聯絡窗口，例如 姓名／分機／Email】',
@@ -174,6 +179,12 @@
       .filter(x => x.items.length);
   }
 
+  /** 目前開放範圍下，此角色能否開啟使用說明（null = 尚未登入） */
+  function canOpen(roles) {
+    if (!ADMIN_ONLY) return true;
+    return !!roles && roles.includes('admin');
+  }
+
   // ---------- 畫面 ----------
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const fmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/【待補：[^】]*】/g, m => `<span class="help-todo">${m}</span>`);
@@ -208,6 +219,7 @@
 
   function open() {
     const $ = (id) => document.getElementById(id);
+    if (!canOpen(currentRoles())) return;
     $('help-search').value = '';
     $('help-contact').textContent = COMPANY.contact;
     render();
@@ -217,6 +229,13 @@
 
   if (typeof document !== 'undefined') {
     if (window.App) window.App.actions['help-open'] = open;
+    if (ADMIN_ONLY) {
+      // 帳號列按鈕交給 app.js 的 .admin-only 機制（登入後依角色顯示）；登入頁連結直接隱藏
+      const btn = document.getElementById('help-btn');
+      if (btn) btn.classList.add('admin-only', 'hidden');
+      const link = document.getElementById('help-login-link');
+      if (link) link.classList.add('hidden');
+    }
     document.addEventListener('input', (e) => { if (e.target && e.target.id === 'help-search') render(); });
     document.addEventListener('keydown', (e) => {
       const m = document.getElementById('help-modal');
@@ -224,5 +243,5 @@
     });
   }
 
-  window.Help = { open, visible, GROUPS, QA, COMPANY };
+  window.Help = { open, visible, canOpen, ADMIN_ONLY, GROUPS, QA, COMPANY };
 })();

@@ -45,7 +45,7 @@
         <p><i class="fa-solid fa-shield-halved mr-1"></i>傳輸全程 HTTPS ＋ AES-256-GCM 加密與 HMAC 簽章</p>
         <p>本系統不經手、不儲存您的 Google 密碼；閒置 30 分鐘自動登出</p>
       </div>
-      <button data-action="help-open" class="mt-4 text-xs text-sky-700 hover:text-sky-900 font-semibold"><i class="fa-regular fa-circle-question mr-1"></i>登入遇到問題？查看常見問題</button>
+      <button data-action="help-open" id="help-login-link" class="mt-4 text-xs text-sky-700 hover:text-sky-900 font-semibold"><i class="fa-regular fa-circle-question mr-1"></i>登入遇到問題？查看常見問題</button>
     </div>
   </div>
 
@@ -65,7 +65,7 @@
         <div class="flex items-center gap-2">
           <label for="year-select" class="text-slate-400">年度：</label>
           <select id="year-select" data-change="switch-year" class="bg-slate-800 text-slate-100 border border-slate-700 rounded-lg px-2 py-1 text-xs"></select>
-          <button data-action="help-open" title="常見問題與操作說明" class="px-2.5 py-1 rounded bg-sky-700 hover:bg-sky-600 text-white border border-sky-500 text-[11px] font-semibold">
+          <button data-action="help-open" id="help-btn" title="常見問題與操作說明" class="px-2.5 py-1 rounded bg-sky-700 hover:bg-sky-600 text-white border border-sky-500 text-[11px] font-semibold">
             <i class="fa-regular fa-circle-question mr-1"></i>使用說明
           </button>
           <button data-action="refresh" title="重新載入最新資料" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px]">
