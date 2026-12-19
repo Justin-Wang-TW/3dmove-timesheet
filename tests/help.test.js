@@ -36,8 +36,8 @@ if (H.ADMIN_ONLY) {
 
 // 頁面接線
 const html = fs.readFileSync(dir + 'index.html', 'utf8');
-assert.strictEqual((html.match(/data-action="help-open"/g) || []).length, 2, '帳號列按鈕＋登入頁連結');
-['help-btn', 'help-login-link', 'help-modal', 'help-search', 'help-body', 'help-scope', 'help-contact'].forEach(id => assert.ok(html.includes(`id="${id}"`), id));
+assert.strictEqual((html.match(/data-action="help-open"/g) || []).length, 1, '只有帳號列按鈕（登入頁不放連結）');
+['help-btn', 'help-modal', 'help-search', 'help-body', 'help-scope', 'help-contact'].forEach(id => assert.ok(html.includes(`id="${id}"`), id));
 assert.ok(html.indexOf('js/app.js') < html.indexOf('js/help.js'), 'help.js 須在 app.js 之後載入');
 
 console.log('help tests passed:', H.QA.length, 'questions');

@@ -1,7 +1,7 @@
 /**
  * help.js — 系統內「使用說明」Q&A
  *
- * - 帳號列「使用說明」按鈕、登入頁「登入遇到問題？」連結都會開啟 #help-modal
+ * - 帳號列「使用說明」按鈕開啟 #help-modal（登入頁不提供連結）
  * - 依登入者角色只顯示相關分類；兼任多角色取聯集；尚未登入只顯示「登入與連線」
  * - 內容全部是這支檔案裡的固定文字：先 esc() 轉義，再把 **粗體** 轉成 <b>
  *
@@ -11,7 +11,7 @@
   'use strict';
 
   // ====== 開放範圍 ======
-  // true：內容內部審閱中，只有系統管理員看得到「使用說明」按鈕，登入頁的「登入遇到問題？」連結也隱藏
+  // true：內容內部審閱中，只有系統管理員看得到「使用說明」按鈕
   // 審閱完成要開放給所有同仁時，改成 false 即可
   const ADMIN_ONLY = true;
 
@@ -230,11 +230,9 @@
   if (typeof document !== 'undefined') {
     if (window.App) window.App.actions['help-open'] = open;
     if (ADMIN_ONLY) {
-      // 帳號列按鈕交給 app.js 的 .admin-only 機制（登入後依角色顯示）；登入頁連結直接隱藏
+      // 帳號列按鈕交給 app.js 的 .admin-only 機制（登入後依角色顯示）
       const btn = document.getElementById('help-btn');
       if (btn) btn.classList.add('admin-only', 'hidden');
-      const link = document.getElementById('help-login-link');
-      if (link) link.classList.add('hidden');
     }
     document.addEventListener('input', (e) => { if (e.target && e.target.id === 'help-search') render(); });
     document.addEventListener('keydown', (e) => {
