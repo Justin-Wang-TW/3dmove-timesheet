@@ -43,3 +43,19 @@ body { font-family: 'Inter', 'Noto Sans TC', sans-serif; }
 
 .week-input { width: 100%; text-align: center; font-size: .8rem; border: 1px solid #cbd5e1; border-radius: .375rem; padding: .35rem .25rem; background: #fff; }
 .week-input:disabled { background: #fee2e2; color: #9ca3af; }
+
+/* 使用說明 Q&A */
+.help-card { max-width: 44rem; display: flex; flex-direction: column; max-height: 90vh; }
+.help-body { overflow-y: auto; padding-right: .25rem; flex: 1; min-height: 8rem; }
+.help-group { font-size: .8rem; font-weight: 700; color: #0369a1; padding-top: .25rem; }
+.help-item { border: 1px solid #e2e8f0; border-radius: .625rem; background: #fff; }
+.help-item[open] { border-color: #bae6fd; background: #f8fafc; }
+.help-item summary { cursor: pointer; padding: .6rem .8rem; font-size: .8rem; font-weight: 600; color: #1e293b; list-style: none; position: relative; padding-right: 2rem; }
+.help-item summary::-webkit-details-marker { display: none; }
+.help-item summary::after { content: '+'; position: absolute; right: .8rem; top: .5rem; color: #94a3b8; font-weight: 700; }
+.help-item[open] summary::after { content: '−'; }
+.help-answer { padding: 0 .8rem .7rem; font-size: .78rem; line-height: 1.65; color: #475569; }
+.help-answer p + p, .help-answer p + ul, .help-answer ul + p { margin-top: .4rem; }
+.help-list { list-style: disc; padding-left: 1.2rem; }
+.help-list li + li { margin-top: .2rem; }
+.help-todo { background: #fef3c7; color: #92400e; padding: 0 .2rem; border-radius: .25rem; }
