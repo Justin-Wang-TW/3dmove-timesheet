@@ -45,6 +45,7 @@
         <p><i class="fa-solid fa-shield-halved mr-1"></i>傳輸全程 HTTPS ＋ AES-256-GCM 加密與 HMAC 簽章</p>
         <p>本系統不經手、不儲存您的 Google 密碼；閒置 30 分鐘自動登出</p>
       </div>
+      <button data-action="help-open" class="mt-4 text-xs text-sky-700 hover:text-sky-900 font-semibold"><i class="fa-regular fa-circle-question mr-1"></i>登入遇到問題？查看常見問題</button>
     </div>
   </div>
 
@@ -64,6 +65,9 @@
         <div class="flex items-center gap-2">
           <label for="year-select" class="text-slate-400">年度：</label>
           <select id="year-select" data-change="switch-year" class="bg-slate-800 text-slate-100 border border-slate-700 rounded-lg px-2 py-1 text-xs"></select>
+          <button data-action="help-open" title="常見問題與操作說明" class="px-2.5 py-1 rounded bg-sky-700 hover:bg-sky-600 text-white border border-sky-500 text-[11px] font-semibold">
+            <i class="fa-regular fa-circle-question mr-1"></i>使用說明
+          </button>
           <button data-action="refresh" title="重新載入最新資料" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px]">
             <i class="fa-solid fa-rotate mr-1"></i>重新整理
           </button>
@@ -595,6 +599,21 @@
     </div>
   </div>
 
+  <div id="help-modal" class="modal hidden">
+    <div class="modal-card help-card">
+      <div class="flex justify-between items-start gap-3 mb-3">
+        <div>
+          <h3 class="font-bold text-slate-800 text-base"><i class="fa-regular fa-circle-question mr-1.5 text-sky-600"></i>使用說明・常見問題</h3>
+          <p id="help-scope" class="text-[11px] text-slate-500 mt-0.5"></p>
+        </div>
+        <button data-action="modal-close" data-target="help-modal" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="relative mb-3"><i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i><input type="search" id="help-search" autocomplete="off" placeholder="輸入關鍵字，例如：鎖定、月結、登出、報表" class="form-input pl-8"></div>
+      <div id="help-body" class="help-body space-y-4"></div>
+      <p class="mt-3 pt-3 border-t border-slate-100 text-[11px] text-slate-500"><i class="fa-solid fa-headset mr-1"></i>仍有問題請聯絡系統管理員：<span id="help-contact"></span></p>
+    </div>
+  </div>
+
   <div id="reauth-modal" class="modal hidden">
     <div class="modal-card text-center">
       <div class="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl mx-auto flex items-center justify-center text-xl mb-3 border border-amber-100"><i class="fa-solid fa-user-shield"></i></div>
@@ -636,5 +655,6 @@
   <script src="js/log.js"></script>
   <script src="js/stats.js"></script>
   <script src="js/manage.js"></script>
+  <script src="js/help.js"></script>
 </body>
 </html>

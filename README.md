@@ -7,6 +7,7 @@ Vercel 前端（https://3dmove-timesheet.vercel.app）＋ Google Apps Script 後
 
 ## 功能
 
+- **使用說明**：帳號列「使用說明」按鈕與登入頁連結開啟常見問題 Q&A，依角色只顯示相關題目並可搜尋（公司規定請改 `js/help.js` 開頭的 `COMPANY` 文字）
 - **登入**：Google Workspace 單一登入，後端驗證網域與名冊；閒置 30 分鐘自動登出
 - **工時填報**：月曆、單日填報、**整週檢視與整週快速填報**、**複製前一日 / 複製上週**；選「請假/補休」時自動歸類，不需選專案
 - **防呆**：0.5～24 小時、步進 0.5、單日累計 ≤ 24 小時；鎖定日禁止同仁與管理員異動
@@ -39,7 +40,8 @@ Vercel 前端（https://3dmove-timesheet.vercel.app）＋ Google Apps Script 後
 │   ├── app.js            狀態、角色介面、事件委派
 │   ├── log.js            行事曆、單日 / 整週填報、複製、修改
 │   ├── stats.js          統計、審核、月結、Excel 匯出
-│   └── manage.js         專案庫、名冊、假日、稽核、年度
+│   ├── manage.js         專案庫、名冊、假日、稽核、年度
+│   └── help.js           使用說明 Q&A（依角色篩選、搜尋）
 ├── gas/                  Google Apps Script 後端（不含任何金鑰）
 │   ├── appsscript.json
 │   ├── Config.gs  Crypto.gs  Database.gs  Audit.gs  Auth.gs  Code.gs
