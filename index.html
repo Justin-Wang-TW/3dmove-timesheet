@@ -502,12 +502,8 @@
           <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap gap-2 justify-between items-center">
             <h3 class="font-bold text-slate-800 text-sm"><i class="fa-solid fa-clipboard-list mr-1 text-slate-500"></i>系統操作稽核紀錄</h3>
             <div class="flex flex-wrap items-center gap-2">
-              <select id="audit-action" class="filter-input">
-                <option value="">全部操作</option>
-                <option>LOGIN_SUCCESS</option><option>LOGIN_DENIED</option><option>PERMISSION_DENIED</option><option>CREATE_LOG</option><option>UPDATE_LOG</option>
-                <option>DELETE_LOG</option><option>COPY_LOGS</option><option>LOCK_LOGS</option><option>UNLOCK_LOGS</option><option>MONTH_CLOSE</option><option>MONTH_REOPEN</option>
-                <option>UPSERT_PROJECT</option><option>ARCHIVE_PROJECT</option><option>SUSPEND_PROJECT</option><option>RESUME_PROJECT</option><option>UPSERT_MEMBER</option><option>UPSERT_HOLIDAY</option><option>IMPORT_HOLIDAYS</option><option>EXPORT_REPORT</option><option>YEAR_CREATED</option><option>YEAR_END_BACKUP</option>
-              </select>
+              <select id="audit-action" class="filter-input"></select>
+              <input type="date" id="audit-from" class="filter-input" title="起始日期"><span class="text-xs text-slate-400">至</span><input type="date" id="audit-to" class="filter-input" title="結束日期">
               <input type="text" id="audit-actor" placeholder="操作者信箱" class="filter-input">
               <button data-action="audit-load" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold">查詢</button>
             </div>

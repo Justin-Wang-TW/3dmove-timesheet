@@ -34,6 +34,8 @@ class Sheet {
     return range;
   }
   deleteRow(r) { this.data.splice(r - 1, 1); }
+  deleteRows(r, n) { this.data.splice(r - 1, n); }
+  appendRow(row) { this.data.push(row.slice()); return this; }
   clear() { this.data = []; }
   setFrozenRows() {} setColumnWidth() {}
   getProtections() { return this._prot ? [1] : []; }
