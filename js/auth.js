@@ -63,10 +63,15 @@
     }
   }
 
+  let loginErrorAction = null;
   function showLoginError(msg) {
+    msg = U.withErrorTime(msg);
     U.$('login-error-msg').textContent = msg;
+    loginErrorAction = window.Help ? Help.actionFor(msg) : null;
+    U.$('login-error-help').classList.toggle('hidden', !loginErrorAction);
     U.$('login-error').classList.remove('hidden');
   }
+  function runLoginErrorAction() { if (loginErrorAction) loginErrorAction.run(); }
   function hideLoginError() { U.$('login-error').classList.add('hidden'); }
 
   /** 高權限操作前：要求使用者再次以 Google 驗證身分，回傳新的 ID Token */
@@ -144,5 +149,5 @@
     if (message) showLoginError(message); else hideLoginError();
   }
 
-  window.Auth = { init, reauthenticate, cancelReauth, logout, forceLogout, notePing };
+  window.Auth = { init, reauthenticate, cancelReauth, logout, forceLogout, notePing, runLoginErrorAction };
 })();

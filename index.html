@@ -39,7 +39,7 @@
       <p class="text-xs text-slate-500 mt-4">請使用 <b>@3dmove.com.tw</b> 公司 Google 帳號登入</p>
       <div class="flex justify-center mt-5 min-h-[44px]"><div id="gsi-login-btn"></div></div>
       <div id="login-error" class="hidden mt-5 p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs text-left flex items-start gap-2">
-        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i><span id="login-error-msg"></span>
+        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i><span><span id="login-error-msg"></span> <button data-action="login-error-help" id="login-error-help" class="hidden ml-1 underline font-semibold text-rose-800 hover:text-rose-950">怎麼辦？</button></span>
       </div>
       <div class="mt-6 pt-4 border-t border-slate-100 text-[11px] text-slate-400 space-y-1">
         <p><i class="fa-solid fa-shield-halved mr-1"></i>傳輸全程 HTTPS ＋ AES-256-GCM 加密與 HMAC 簽章</p>
@@ -642,7 +642,7 @@
   </div>
 
   <div id="toast" class="fixed bottom-6 right-6 z-[80] transform translate-y-24 opacity-0 transition-all duration-300 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center space-x-2 text-sm max-w-md">
-    <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i><span id="toast-msg"></span>
+    <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i><span id="toast-msg"></span><button data-action="toast-action" id="toast-action" class="hidden shrink-0 ml-2 px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-sky-200 text-xs font-semibold"></button>
   </div>
 
   <script src="js/config.js"></script>

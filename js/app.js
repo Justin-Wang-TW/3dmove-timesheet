@@ -187,7 +187,8 @@
   function handleError(err) {
     if (!err) return;
     if (err.code === 401) return; // 已導回登入畫面
-    U.toast(err.message || '操作失敗', false);
+    const msg = U.withErrorTime(err.message || '操作失敗');
+    U.toast(msg, false, window.Help ? Help.actionFor(msg) : null);
   }
 
   /** 包裝 action：自動捕捉錯誤 */
@@ -220,7 +221,8 @@
     },
     refresh: async () => { await load(state.year); U.toast('已載入最新資料'); },
     'modal-close': (el) => $(el.dataset.target).classList.add('hidden'),
-    'reauth-cancel': () => Auth.cancelReauth()
+    'reauth-cancel': () => Auth.cancelReauth(),
+    'toast-action': () => U.runToastAction()
   });
   changes['switch-year'] = async (el) => { await load(Number(el.value)); U.toast(`已切換至 ${state.year} 年度`); };
 
