@@ -52,6 +52,14 @@ const trip = (date, route, items, extra = {}) => ({ trip: Object.assign({ date, 
   const a = (await Api.call('member.upsert', { name: '李佳容', emailPrefix: 'lee', department: '管理部', role: 'staff' })).member;
   const b = (await Api.call('member.upsert', { name: '趙國匡', emailPrefix: 'chao', department: '管理部', role: 'staff' })).member;
 
+  // ---------- 開放範圍：TRAVEL_ADMIN_ONLY 時只有系統管理員能用 ----------
+  assert.strictEqual(CONFIG.TRAVEL_ADMIN_ONLY, true, 'default admin-only until discussion is done');
+  await as('lee@3dmove.com.tw');
+  await expectErr(Api.call('travel.list', {}), 403, 'staff blocked while admin-only');
+  await as('owner@3dmove.com.tw');
+  assert.ok((await Api.call('travel.list', {})).meta, 'admin allowed while admin-only');
+  CONFIG.TRAVEL_ADMIN_ONLY = false;
+
   // ---------- 一般同仁填報 ----------
   await as('lee@3dmove.com.tw');
   let res = await Api.call('travel.list', {});

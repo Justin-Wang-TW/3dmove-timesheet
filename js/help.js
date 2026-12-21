@@ -15,6 +15,8 @@
   // true：內容內部審閱中，只有系統管理員看得到「使用說明」按鈕（2026-12-21 已開放給所有人）
   // 審閱完成要開放給所有同仁時，改成 false 即可
   const ADMIN_ONLY = false;
+  // 出差旅費相關題目：跟著 config.js 的 TRAVEL_ADMIN_ONLY，開放前只有系統管理員看得到
+  const TRAVEL_ADMIN_ONLY = !!(typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.TRAVEL_ADMIN_ONLY);
 
   // ====== 公司規定 ======
   // contact：系統管理員聯絡窗口（姓名／分機／Email）；留空則只寫「請聯絡系統管理員」
@@ -33,9 +35,9 @@
     { id: 'log',    title: '填寫工時',     icon: 'fa-pen-to-square',    roles: ['*'] },
     { id: 'lock',   title: '鎖定與月結',   icon: 'fa-lock',             roles: ['*'] },
     { id: 'report', title: '報表下載',     icon: 'fa-file-excel',       roles: ['*'] },
-    { id: 'travel', title: '出差旅費',     icon: 'fa-suitcase-rolling', roles: ['*'] },
+    { id: 'travel', title: '出差旅費',     icon: 'fa-suitcase-rolling', roles: TRAVEL_ADMIN_ONLY ? ['admin'] : ['*'] },
     { id: 'mgr',    title: '部門主管',     icon: 'fa-eye',              roles: ['auditor', 'admin'] },
-    { id: 'review', title: '費用審核員',   icon: 'fa-clipboard-check',  roles: ['reviewer', 'admin'] },
+    { id: 'review', title: '費用審核員',   icon: 'fa-clipboard-check',  roles: TRAVEL_ADMIN_ONLY ? ['admin'] : ['reviewer', 'admin'] },
     { id: 'admin',  title: '系統管理員',   icon: 'fa-user-shield',      roles: ['admin'] },
     { id: 'multi',  title: '兼任多角色',   icon: 'fa-user-group',       roles: ['multi'] }
   ];
