@@ -265,7 +265,7 @@
       const w = App.canWriteDay(mid, d), inYear = d.slice(0, 4) === String(S().year);
       const dis = !w.ok || !inYear;
       return `<div class="text-center"><div class="text-[10px] mb-0.5 ${App.isOffDay(d) ? 'text-rose-500' : 'text-slate-500'}">週${U.WEEK[U.dow(d)]} ${d.slice(5)}</div>
-        <input type="number" step="0.5" min="0" max="24" data-date="${d}" class="week-input" ${dis ? `disabled title="${esc(inYear ? w.reason : '不屬於本年度')}"` : ''} placeholder="${App.isOffDay(d) ? '休' : '0'}"></div>`;
+        <input type="number" step="0.5" min="0" max="12" data-date="${d}" class="week-input" ${dis ? `disabled title="${esc(inYear ? w.reason : '不屬於本年度')}"` : ''} placeholder="${App.isOffDay(d) ? '休' : '0'}"></div>`;
     }).join('');
   }
 
@@ -314,6 +314,10 @@
       });
       if (!entries.length) { U.toast('請至少輸入一天的時數', false); return; }
       if (type !== 'leave' && !$('wk-project').value) { U.toast('請選擇專案', false); return; }
+      for (const e of entries) {
+        const m = App.checkDailyMax(e.memberId, e.date, e.hours);
+        if (!m.ok) { App.handleError({ message: m.reason }); return; }
+      }
       const res = await Api.call('worklog.create', { entries });
       App.applyCreated(res.created);
       document.querySelectorAll('#wk-hours input').forEach(inp => { inp.value = ''; });
@@ -380,6 +384,8 @@
     if (type !== 'leave' && !entry.projectId) { U.toast('請先選擇專案（若尚無專案請管理員建立）', false); return; }
     const w = App.canWriteDay(entry.memberId, entry.date);
     if (!w.ok) { U.toast(w.reason, false); return; }
+    const m = App.checkDailyMax(entry.memberId, entry.date, entry.hours);
+    if (!m.ok) { App.handleError({ message: m.reason }); return; }
     const res = await Api.call('worklog.create', { entries: [entry] });
     App.applyCreated(res.created);
     $('log-note').value = '';
@@ -411,6 +417,8 @@
     const data = { logId: $('edit-log-id').value, date: $('edit-log-date').value, memberId: $('edit-log-member').value,
       workType: type, hours: Number($('edit-log-hours').value), note: $('edit-log-note').value.trim() };
     if (type !== 'leave') { data.category = catOf('edit-log-project', 'edit-log-category'); data.projectId = $('edit-log-project').value; }
+    const m = App.checkDailyMax(data.memberId, data.date, data.hours, data.logId);
+    if (!m.ok) { App.handleError({ message: m.reason }); return; }
     const res = await Api.call('worklog.update', data);
     App.applyUpdated(res.updated);
     $('edit-log-modal').classList.add('hidden');

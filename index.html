@@ -224,7 +224,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label class="form-label">投入工時（小時） <span class="text-rose-500">*</span></label>
-                    <input type="number" id="log-hours" step="0.5" min="0.5" max="24" value="7.5" class="form-input">
+                    <input type="number" id="log-hours" step="0.5" min="0.5" max="12" value="7.5" class="form-input">
                   </div>
                   <div class="sm:col-span-2">
                     <label class="form-label">工作備註說明</label>
@@ -582,7 +582,7 @@
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div><label class="form-label">工時性質</label><select id="edit-log-type" data-change="edit-type" class="form-input"><option value="normal">正常上班</option><option value="overtime">加班</option><option value="leave">請假 / 補休</option></select></div>
-          <div><label class="form-label">工時（小時）</label><input type="number" id="edit-log-hours" step="0.5" min="0.5" max="24" class="form-input" required></div>
+          <div><label class="form-label">工時（小時）</label><input type="number" id="edit-log-hours" step="0.5" min="0.5" max="12" class="form-input" required></div>
         </div>
         <div id="edit-log-project-fields" class="grid grid-cols-3 gap-3">
           <div class="col-span-3"><div class="relative"><i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i><input type="search" id="edit-log-project-search" autocomplete="off" placeholder="搜尋專案案名或代碼" class="form-input pl-8 "></div><p id="edit-log-project-hint" class="text-[11px] text-slate-500 mt-1 hidden"></p></div>

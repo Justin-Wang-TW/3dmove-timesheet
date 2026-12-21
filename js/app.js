@@ -43,6 +43,17 @@
   function isMonthClosed(date) { const m = state.monthClose[date.slice(0, 7)]; return !!(m && m.status === 'Closed'); }
   function dayLocked(memberId, date) { return state.logs.some(l => l.m === memberId && l.d === date && l.l); }
 
+  // 每日工時上限（後端 CONFIG.DAILY_MAX_HOURS 同步為 12，後端仍會再強制檢查）
+  const DAILY_MAX_HOURS = 12;
+  /** 某人某日加上 addHours 後是否超過每日上限；excludeId 為修改中的那一筆（不重複計算） */
+  function checkDailyMax(memberId, date, addHours, excludeId) {
+    const cur = state.logs.filter(l => l.m === memberId && l.d === date && l.id !== excludeId).reduce((s, l) => s + l.h, 0);
+    const total = cur + addHours;
+    return total > DAILY_MAX_HOURS
+      ? { ok: false, reason: `${date} 累計工時將達 ${U.fmtH(total)} 小時，超過單日 ${DAILY_MAX_HOURS} 小時上限（已登記 ${U.fmtH(cur)} 小時）。` }
+      : { ok: true };
+  }
+
   /** 前端預先判斷（後端仍會再強制檢查一次） */
   function canWriteDay(memberId, date) {
     if (isMonthClosed(date)) return { ok: false, reason: date.slice(0, 7) + ' 已月結，需由系統管理員取消月結後才能異動。' };
@@ -238,7 +249,7 @@
   window.App = {
     state, actions, changes, forms, start, load, reset, switchTab, refreshViews, updateIndicators, checkSetupGuidance,
     applyCreated, applyUpdated, applyDeleted, applyLock, handleError,
-    isAdmin, isAuditor, isManager, isStaff, roles, hasRole, canProxy, canViewStats, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay,
+    isAdmin, isAuditor, isManager, isStaff, roles, hasRole, canProxy, canViewStats, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay, checkDailyMax, DAILY_MAX_HOURS,
     CAT_LABEL, TYPE_LABEL, ROLE_LABEL, PROJECT_STATUS_LABEL, HOLIDAY_TYPE_LABEL, esc
   };
 
