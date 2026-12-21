@@ -25,13 +25,14 @@
   const isAuditor = () => role() === 'auditor';
   const isStaff = () => role() === 'staff';
   const isManager = isAuditor; // 代碼 auditor = 部門主管
+  const isReviewer = () => hasRole('reviewer'); // 費用審核員：附加身分（審核出差旅費）
   const canProxy = () => isAdmin(); // 只有系統管理員可以代填 / 異動他人工時
   const canViewStats = () => isAdmin() || isManager();
   const memberById = (id) => state.members.find(m => m.id === id);
   const projectById = (id) => state.projects.find(p => p.id === id);
   const CAT_LABEL = { execution: '執行案', bidding: '備標案', other: '其它工作', leave: '請假/補休' };
   const TYPE_LABEL = { normal: '正常', overtime: '加班', leave: '請假' };
-  const ROLE_LABEL = { admin: '系統管理員', auditor: '部門主管', staff: '一般同仁' };
+  const ROLE_LABEL = { admin: '系統管理員', auditor: '部門主管', reviewer: '費用審核員', staff: '一般同仁' };
   const PROJECT_STATUS_LABEL = { Active: '進行中', Suspended: '停用', Archived: '封存' };
   const HOLIDAY_TYPE_LABEL = { holiday: '國定假日', makeup: '補班日', disaster: '停班停課', disaster_half: '停班停課（下午）', company: '公司特休日' };
 
@@ -135,6 +136,7 @@
     updateIndicators();
     checkSetupGuidance();
     switchTab(state.tab);
+    if (window.Travel) Travel.refreshBadge();
   }
 
   function syncRoleUI() {
@@ -251,7 +253,7 @@
   window.App = {
     state, actions, changes, forms, start, load, reset, switchTab, refreshViews, updateIndicators, checkSetupGuidance,
     applyCreated, applyUpdated, applyDeleted, applyLock, handleError,
-    isAdmin, isAuditor, isManager, isStaff, roles, hasRole, canProxy, canViewStats, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay, checkDailyMax, DAILY_MAX_HOURS,
+    isAdmin, isAuditor, isManager, isStaff, isReviewer, roles, hasRole, canProxy, canViewStats, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay, checkDailyMax, DAILY_MAX_HOURS,
     CAT_LABEL, TYPE_LABEL, ROLE_LABEL, PROJECT_STATUS_LABEL, HOLIDAY_TYPE_LABEL, esc
   };
 

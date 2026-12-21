@@ -14,8 +14,10 @@ assert.strictEqual(new Set(H.QA.map(it => it.q)).size, H.QA.length, 'duplicate q
 assert.deepStrictEqual(groups(null), ['login'], '未登入只看登入題');
 assert.deepStrictEqual(groups(['staff']), ['login', 'rules', 'log', 'lock', 'report', 'travel'], '一般同仁');
 assert.deepStrictEqual(groups(['auditor']), ['login', 'rules', 'log', 'lock', 'report', 'travel', 'mgr'], '部門主管');
-assert.deepStrictEqual(groups(['admin']), ['login', 'rules', 'log', 'lock', 'report', 'travel', 'mgr', 'admin'], '系統管理員看全部層級');
-assert.deepStrictEqual(groups(['admin', 'auditor']), ['login', 'rules', 'log', 'lock', 'report', 'travel', 'mgr', 'admin', 'multi'], '兼任取聯集');
+assert.deepStrictEqual(groups(['admin']), ['login', 'rules', 'log', 'lock', 'report', 'travel', 'mgr', 'review', 'admin'], '系統管理員看全部層級');
+assert.deepStrictEqual(groups(['staff', 'reviewer']), ['login', 'rules', 'log', 'lock', 'report', 'travel', 'review'], '費用審核員');
+assert.ok(!H.visible(['staff'], '').some(x => x.group.id === 'review'), '一般同仁看不到審核員題');
+assert.deepStrictEqual(groups(['admin', 'auditor']), ['login', 'rules', 'log', 'lock', 'report', 'travel', 'mgr', 'review', 'admin', 'multi'], '兼任取聯集');
 
 // 搜尋：多個關鍵字須全部符合；找不到時回傳空陣列
 const hits = H.visible(['admin'], '月結 取消').flatMap(x => x.items.map(i => i.q));

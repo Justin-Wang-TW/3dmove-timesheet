@@ -96,7 +96,7 @@
         </div>
         <nav class="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start md:self-auto">
           <button data-action="tab" data-tab="log" id="tabBtn-log" class="tab-btn"><i class="fa-regular fa-calendar-days"></i><span>工時填報</span></button>
-          <button data-action="tab" data-tab="travel" id="tabBtn-travel" class="tab-btn"><i class="fa-solid fa-suitcase-rolling"></i><span>出差旅費</span></button>
+          <button data-action="tab" data-tab="travel" id="tabBtn-travel" class="tab-btn"><i class="fa-solid fa-suitcase-rolling"></i><span>出差旅費</span><span id="tv-tab-badge" class="hidden ml-1 min-w-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-[18px] text-center"></span></button>
           <button data-action="tab" data-tab="stats" id="tabBtn-stats" class="tab-btn hidden"><i class="fa-solid fa-chart-pie"></i><span id="tabLabel-stats">工時統計</span></button>
           <button data-action="tab" data-tab="projects" id="tabBtn-projects" class="tab-btn hidden"><i class="fa-solid fa-folder-plus"></i><span>專案庫</span></button>
           <button data-action="tab" data-tab="members" id="tabBtn-members" class="tab-btn hidden"><i class="fa-solid fa-user-gear"></i><span>人員與部門</span></button>
@@ -295,7 +295,31 @@
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <span class="text-slate-500">檢視請款月份</span>
             <input type="month" id="tv-month" data-change="tv-month" class="filter-input">
-            <select id="tv-filter-member" data-change="tv-filter-member" class="filter-input admin-only hidden"></select>
+            <select id="tv-filter-member" data-change="tv-filter-member" class="filter-input hidden"></select>
+            <select id="tv-filter-status" data-change="tv-filter-status" class="filter-input">
+              <option value="">全部狀態</option><option value="pending">待審核</option><option value="returned">已退回</option>
+              <option value="reviewed">待管理員核准</option><option value="approved">已核准</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="tv-returned-banner" class="hidden p-3 bg-rose-50 rounded-2xl text-xs text-rose-800 border border-rose-200"></div>
+
+        <div id="tv-review-panel" class="hidden bg-white px-5 py-4 rounded-2xl border border-emerald-200 shadow-sm space-y-3 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-emerald-800"><i class="fa-solid fa-clipboard-check mr-1 text-emerald-600"></i>出差旅費審核</span>
+            <div id="tv-scope" class="hidden inline-flex rounded-lg border border-slate-200 overflow-hidden">
+              <button data-action="tv-scope" data-scope="mine" class="px-3 py-1.5">我的填報</button>
+              <button data-action="tv-scope" data-scope="all" class="px-3 py-1.5 border-l border-slate-200">審核全公司</button>
+            </div>
+            <span id="tv-queue" class="text-slate-600"></span>
+          </div>
+          <div id="tv-review-actions" class="hidden flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+            <span class="text-slate-600">已勾選 <b id="tv-sel-count">0</b> 筆：</span>
+            <button data-action="tv-review" data-act="pass" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold">審核通過</button>
+            <button data-action="tv-review" data-act="approve" class="admin-only hidden px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-semibold">核准</button>
+            <button data-action="tv-review" data-act="return" class="px-3 py-1.5 border border-rose-300 text-rose-700 hover:bg-rose-50 rounded-lg font-semibold">退回</button>
+            <span class="text-slate-400">通過可填意見（選填）；退回必須填寫備註，申請人修正後會重新送出。</span>
           </div>
         </div>
 
@@ -320,6 +344,7 @@
               <button type="button" data-action="tv-cancel-edit" id="tv-cancel-edit" class="hidden px-2.5 py-1.5 text-[11px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">取消修改</button>
             </div>
             <form id="travel-form" class="space-y-4" autocomplete="off">
+              <div id="tv-return-note" class="hidden p-2.5 bg-rose-50 rounded-xl text-xs text-rose-800 border border-rose-200"></div>
               <div class="admin-only hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div><label class="form-label">出差人員（管理員可代填）</label><select id="tv-member" class="form-input"></select></div>
                 <div><label class="form-label">請款月份（管理員可調整）</label><input type="month" id="tv-claim-month" class="form-input"></div>
@@ -340,7 +365,7 @@
               </div>
               <div class="flex items-center justify-between pt-3 border-t border-slate-100">
                 <span class="text-sm text-slate-600">本筆合計 <b id="tv-total" class="text-lg text-slate-900">0</b> 元</span>
-                <button type="submit" class="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold"><i class="fa-solid fa-floppy-disk mr-1"></i>儲存</button>
+                <button type="submit" id="tv-submit" class="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold"><i class="fa-solid fa-paper-plane mr-1"></i>送出</button>
               </div>
             </form>
           </div>
@@ -355,9 +380,10 @@
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead><tr class="border-b border-slate-200 text-slate-500">
+                  <th id="tv-th-check" class="hidden py-2 pr-2 w-6"><input type="checkbox" id="tv-check-all" data-change="tv-check-all" class="rounded" title="全選可審核的資料"></th>
                   <th class="py-2 pr-2 font-semibold">日期</th><th id="tv-th-member" class="hidden py-2 pr-2 font-semibold">人員</th>
                   <th class="py-2 pr-2 font-semibold">往返地點及事由</th><th class="py-2 pr-2 font-semibold">支出項目</th>
-                  <th class="py-2 pr-2 font-semibold text-right">金額</th><th class="py-2 font-semibold text-right">操作</th>
+                  <th class="py-2 pr-2 font-semibold text-right">金額</th><th class="py-2 pr-2 font-semibold">狀態</th><th class="py-2 font-semibold text-right">操作</th>
                 </tr></thead>
                 <tbody id="tv-tbody"></tbody>
               </table>
@@ -637,7 +663,8 @@
             <div class="space-y-1.5 text-xs pt-1">
               <label class="flex items-center gap-1.5"><input type="checkbox" id="modal-member-role-admin" class="rounded"> 系統管理員（所有權限）</label>
               <label class="flex items-center gap-1.5"><input type="checkbox" id="modal-member-role-auditor" data-change="member-role" class="rounded"> 部門主管（＋檢閱管轄部門統計）</label>
-              <p class="text-[11px] text-slate-400">都不勾選＝一般同仁（填報本人工時）</p>
+              <label class="flex items-center gap-1.5"><input type="checkbox" id="modal-member-role-reviewer" class="rounded"> 費用審核員（＋審核各部門出差旅費）</label>
+              <p class="text-[11px] text-slate-400">都不勾選＝一般同仁（填報本人工時）。費用審核員通常是經管部同仁，其餘權限與一般同仁相同。</p>
             </div></div>
         </div>
         <div id="modal-member-managed-wrap" class="hidden p-3 bg-sky-50 border border-sky-200 rounded-lg">
