@@ -54,6 +54,7 @@ assert.match(m('此操作需要重新驗證 Google 身分。', ['admin']), /重�
 assert.match(m('僅限 @3dmove.com.tw 公司帳號登入。', null), /帳號/, '未登入也能對應登入題');
 assert.strictEqual(m('此筆工時已審核鎖定，無法刪除。', null), null, '未登入只對應登入題');
 assert.strictEqual(m('已儲存', ['staff']), null);
+assert.match(m('王小明 於 2027-01-04 累計工時將達 13 小時，超過單日 12 小時上限。', ['staff']), /時數有什麼限制/);
 H.MATCH.forEach(([start, re]) => assert.ok(re instanceof RegExp, start));
 
 // 公司規定已填入，不可殘留待補文字

@@ -61,6 +61,11 @@ const day = (d, p, h = 8, extra = {}) => Object.assign({ date: d, category: 'exe
   const c1 = await Api.call('worklog.create', { entries: [day('2027-01-04', p1.id)] });
   const forced = await Api.call('worklog.create', { entries: [day('2027-01-05', p1.id, 4, { memberId: a2.id })] });
   assert.strictEqual(forced.created[0].m, a1.id, 'staff memberId forced to self');
+  // 每日上限 12 小時（含加班、請假）
+  await expectErr(Api.call('worklog.create', { entries: [day('2027-01-04', p1.id, 5)] }), 400, 'daily max 8+5');
+  await expectErr(Api.call('worklog.create', { entries: [day('2027-01-08', p1.id, 12.5)] }), 400, 'single > 12');
+  await expectErr(Api.call('worklog.create', { entries: [day('2027-01-08', p1.id, 7), day('2027-01-08', p1.id, 6, { workType: 'overtime' })] }), 400, 'batch 7+6');
+  await expectErr(Api.call('worklog.update', { logId: c1.created[0].id, hours: 12.5 }), 400, 'update > 12');
   await expectErr(Api.call('worklog.setLock', { logIds: [c1.created[0].id], lock: true }), 403, 'staff lock');
   await expectErr(Api.call('audit.list', {}), 403, 'staff audit');
   await expectErr(Api.call('report.project', { projectId: p1.id }), 403, 'staff project report');
