@@ -34,6 +34,9 @@ if (H.ADMIN_ONLY) {
   assert.strictEqual(H.canOpen(null), true);
 }
 
+// 公司規定已填入，不可殘留待補文字
+assert.ok(!H.QA.some(it => it.a.join('').includes('待補')), '仍有待補文字');
+
 // 頁面接線
 const html = fs.readFileSync(dir + 'index.html', 'utf8');
 assert.strictEqual((html.match(/data-action="help-open"/g) || []).length, 1, '只有帳號列按鈕（登入頁不放連結）');
