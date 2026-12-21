@@ -26,6 +26,8 @@
   const isStaff = () => role() === 'staff';
   const isManager = isAuditor; // 代碼 auditor = 部門主管
   const isReviewer = () => hasRole('reviewer'); // 費用審核員：附加身分（審核出差旅費）
+  // 出差旅費暫時只開放系統管理員（config.js TRAVEL_ADMIN_ONLY）
+  const canUseTravel = () => !(window.APP_CONFIG && APP_CONFIG.TRAVEL_ADMIN_ONLY) || isAdmin();
   const canProxy = () => isAdmin(); // 只有系統管理員可以代填 / 異動他人工時
   const canViewStats = () => isAdmin() || isManager();
   const memberById = (id) => state.members.find(m => m.id === id);
@@ -136,7 +138,7 @@
     updateIndicators();
     checkSetupGuidance();
     switchTab(state.tab);
-    if (window.Travel) Travel.refreshBadge();
+    if (window.Travel && canUseTravel()) Travel.refreshBadge();
   }
 
   function syncRoleUI() {
@@ -149,6 +151,7 @@
     document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin()));
     // 分頁：一般同仁只有「工時填報」；部門主管多「工時統計」（唯讀）；系統管理員全部
     $('tabBtn-stats').classList.toggle('hidden', !canViewStats());
+    $('tabBtn-travel').classList.toggle('hidden', !canUseTravel());
     ['projects', 'members', 'system'].forEach(t => $(`tabBtn-${t}`).classList.toggle('hidden', !isAdmin()));
     $('tabLabel-stats').textContent = isAdmin() ? '統計與審核' : '工時統計';
     $('projects-permission-banner').classList.toggle('hidden', isAdmin());
@@ -187,7 +190,7 @@
   }
 
   function switchTab(tab) {
-    if ((['projects', 'members', 'system'].includes(tab) && !isAdmin()) || (tab === 'stats' && !canViewStats())) tab = 'log';
+    if ((['projects', 'members', 'system'].includes(tab) && !isAdmin()) || (tab === 'stats' && !canViewStats()) || (tab === 'travel' && !canUseTravel())) tab = 'log';
     state.tab = tab;
     ['log', 'travel', 'stats', 'projects', 'members', 'system'].forEach(t => {
       $(`view-${t}`).classList.toggle('hidden', t !== tab);
@@ -253,7 +256,7 @@
   window.App = {
     state, actions, changes, forms, start, load, reset, switchTab, refreshViews, updateIndicators, checkSetupGuidance,
     applyCreated, applyUpdated, applyDeleted, applyLock, handleError,
-    isAdmin, isAuditor, isManager, isStaff, isReviewer, roles, hasRole, canProxy, canViewStats, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay, checkDailyMax, DAILY_MAX_HOURS,
+    isAdmin, isAuditor, isManager, isStaff, isReviewer, canUseTravel, roles, hasRole, canProxy, canViewStats, memberById, projectById, isOffDay, isMakeupDay, isMonthClosed, dayLocked, canWriteDay, checkDailyMax, DAILY_MAX_HOURS,
     CAT_LABEL, TYPE_LABEL, ROLE_LABEL, PROJECT_STATUS_LABEL, HOLIDAY_TYPE_LABEL, esc
   };
 

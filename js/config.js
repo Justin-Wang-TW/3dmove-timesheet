@@ -12,5 +12,9 @@ window.APP_CONFIG = Object.freeze({
   COMPANY: '三維工程顧問股份有限公司（3D MOVE）',
   IDLE_LOGOUT_MINUTES: 30,
   IDLE_WARNING_MINUTES: 28,
-  KEEPALIVE_MINUTES: 10
+  KEEPALIVE_MINUTES: 10,
+
+  // 出差旅費：討論與修改完成前只開放系統管理員（分頁與使用說明）。要開放給所有人時改成 false，
+  // 並同時把 GAS Config.gs 的 TRAVEL_ADMIN_ONLY 改成 false 後部署新版本
+  TRAVEL_ADMIN_ONLY: true
 });
