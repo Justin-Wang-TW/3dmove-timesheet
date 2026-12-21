@@ -59,7 +59,7 @@
     let inner = null;
     if (res.iv && res.data) {
       try { inner = await window.SecureCrypto.decryptJson(session.encKey, res.iv, res.data, 'resp|' + nonce); }
-      catch (e) { throw new ApiError(400, '回應解密失敗，請重新登入。'); }
+      catch (e) { throw new ApiError(400, '回應解密失敗，請重新整理後再登入。'); }
     }
     if (!res.success) {
       const msg = (inner && inner.message) || res.message || '操作失敗';

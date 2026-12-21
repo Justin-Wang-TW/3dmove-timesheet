@@ -34,13 +34,36 @@
 
   // ---------- Toast ----------
   let toastTimer = null;
-  function toast(msg, ok = true) {
+  let toastAction = null;
+  /**
+   * @param {string} msg
+   * @param {boolean} ok
+   * @param {{label:string, run:Function}|null} action 錯誤訊息旁的按鈕（例如「怎麼辦？」）
+   */
+  function toast(msg, ok = true, action = null) {
     const el = $('toast');
     $('toast-msg').textContent = msg;
     $('toast-icon').className = ok ? 'fa-solid fa-circle-check text-emerald-400' : 'fa-solid fa-circle-exclamation text-rose-400';
+    const btn = $('toast-action');
+    toastAction = action;
+    btn.textContent = action ? action.label : '';
+    btn.classList.toggle('hidden', !action);
     el.classList.remove('translate-y-24', 'opacity-0');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('translate-y-24', 'opacity-0'), ok ? 3000 : 5500);
+    toastTimer = setTimeout(() => el.classList.add('translate-y-24', 'opacity-0'), ok ? 3000 : action ? 9000 : 5500);
+  }
+  function runToastAction() {
+    const a = toastAction;
+    $('toast').classList.add('translate-y-24', 'opacity-0');
+    if (a) a.run();
+  }
+
+  /** 「系統發生錯誤」類訊息加上發生時間，方便同仁回報 */
+  function withErrorTime(msg) {
+    if (!/系統發生錯誤/.test(msg || '') || /發生時間：/.test(msg)) return msg;
+    const d = new Date();
+    const t = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    return msg + `（發生時間：${t}）`;
   }
 
   // ---------- 確認對話框（取代 window.confirm，風格一致） ----------
@@ -126,5 +149,5 @@
   function fmtH(v) { return (Math.round((Number(v) || 0) * 10) / 10).toFixed(1); }
 
   window.U = { esc, $, pad2, ymd, parse, dow, addDays, mondayOf, rocShort, rocLong, WEEK, todayStr,
-               toast, confirmDialog, loading, downloadB64, fmtH, matchKeywords, selectFilter };
+               toast, runToastAction, withErrorTime, confirmDialog, loading, downloadB64, fmtH, matchKeywords, selectFilter };
 })();

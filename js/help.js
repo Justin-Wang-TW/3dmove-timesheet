@@ -2,7 +2,8 @@
  * help.js — 系統內「使用說明」Q&A
  *
  * - 帳號列「使用說明」按鈕開啟 #help-modal（登入頁不提供連結）
- * - 依登入者角色只顯示相關分類；兼任多角色取聯集；尚未登入只顯示「登入與連線」
+ * - 依權限分級顯示：一般同仁只看共通題；部門主管多看主管題；系統管理員看全部；兼任取聯集
+ * - 錯誤訊息旁的「怎麼辦？」會開啟對應題目（MATCH 對照表），尚未登入只會對應「登入與連線」
  * - 內容全部是這支檔案裡的固定文字：先 esc() 轉義，再把 **粗體** 轉成 <b>
  *
  * 公司規定（填寫期限、加班、請假、聯絡窗口）集中在下方 COMPANY，要修改只改那裡。
@@ -11,9 +12,9 @@
   'use strict';
 
   // ====== 開放範圍 ======
-  // true：內容內部審閱中，只有系統管理員看得到「使用說明」按鈕
+  // true：內容內部審閱中，只有系統管理員看得到「使用說明」按鈕（2026-12-21 已開放給所有人）
   // 審閱完成要開放給所有同仁時，改成 false 即可
-  const ADMIN_ONLY = true;
+  const ADMIN_ONLY = false;
 
   // ====== 公司規定 ======
   // contact：系統管理員聯絡窗口（姓名／分機／Email）；留空則只寫「請聯絡系統管理員」
@@ -32,7 +33,7 @@
     { id: 'log',    title: '填寫工時',     icon: 'fa-pen-to-square',    roles: ['*'] },
     { id: 'lock',   title: '鎖定與月結',   icon: 'fa-lock',             roles: ['*'] },
     { id: 'report', title: '報表下載',     icon: 'fa-file-excel',       roles: ['*'] },
-    { id: 'mgr',    title: '部門主管',     icon: 'fa-eye',              roles: ['auditor'] },
+    { id: 'mgr',    title: '部門主管',     icon: 'fa-eye',              roles: ['auditor', 'admin'] },
     { id: 'admin',  title: '系統管理員',   icon: 'fa-user-shield',      roles: ['admin'] },
     { id: 'multi',  title: '兼任多角色',   icon: 'fa-user-group',       roles: ['multi'] }
   ];
@@ -97,8 +98,8 @@
       a: ['畫面不會即時更新，請按右上角「**重新整理**」載入最新資料。離開分頁超過 5 分鐘再切回來時，系統也會自動重新載入。'] },
     { g: 'log', q: '跨年後要補填去年 12 月的工時？',
       a: ['每一年度是獨立的資料庫。請先用頂端「年度」選單切回去年，再填寫。'] },
-    { g: 'log', q: '收到「提醒您補填上週工時」的信？',
-      a: ['每週一上午 9 點，系統會檢查上週的**工作日**（不含假日，含補班日）是否整天都沒有登記，有的話寄信列出日期。補填後即可忽略此信。',
+    { g: 'log', q: '收到「提醒您於今天下班前完成本週工時填寫」的信？',
+      a: ['依規定工時應於當週週五下班前填完，所以**每週五上午 9 點**，系統會檢查過去 7 天（上週五～本週四）的**工作日**（不含假日，含補班日）是否整天都沒有登記，有的話寄信列出日期。補填後即可忽略此信，也別忘了填當天週五的工時。',
           '請假的日子也請登記為「請假 / 補休」，以免被提醒。'] },
     { g: 'log', q: '可以幫同事填工時嗎？',
       a: ['不行。只有系統管理員可以代填或修改他人工時。'] },
@@ -161,6 +162,47 @@
       a: ['權限取**聯集**，頂端角色標籤會顯示例如「系統管理員＋部門主管」。只要有系統管理員身分就擁有全部功能，報表下載也不受次數限制。'] }
   ];
 
+  // 錯誤訊息 → 對應題目（題目開頭文字：符合的錯誤訊息）
+  const MATCH = [
+    ['要用哪個帳號登入', /僅限.*公司帳號|未登錄或已停用|帳號已被停用|已從人員名冊移除/],
+    ['為什麼我被自動登出', /閒置超過|登入逾時|登入已逾時|尚未登入/],
+    ['出現「請求時間戳記無效', /時間戳記/],
+    ['出現「偵測到重複送出', /重複送出/],
+    ['出現「請求簽章驗證失敗', /簽章驗證失敗|解密失敗/],
+    ['畫面一直顯示「處理中', /系統發生錯誤|無法連線到伺服器|伺服器回應|轉檔失敗/],
+    ['出現「Google 登入元件', /登入元件載入失敗/],
+    ['出現「已完成月結', /月結/],
+    ['出現「專案已由系統管理員停用', /已由系統管理員停用|已停用，工時不可異動/],
+    ['「已審核鎖定」「待審核」', /鎖定/],
+    ['找不到我要的專案', /找不到所選專案|已封存，無法再登記|請先選擇專案|請選擇專案/],
+    ['時數有什麼限制', /工時須介於|24 小時上限|超過單日/],
+    ['一整週都做同一個案子', /前 14 天內沒有可複製/],
+    ['可以幫同事填工時嗎', /僅能填報或異動本人|僅能操作本人/],
+    ['出現「報表下載次數已達上限', /下載次數已達上限/],
+    ['出現「此期間沒有任何工時紀錄', /沒有任何工時紀錄可匯出/],
+    ['什麼時候會跳出「請再次驗證', /重新驗證|再驗證一次|驗證已使用過/],
+    ['同仁離職怎麼處理', /至少一位啟用中的系統管理員|只能「停用」以保留|不能停用或移除自己/],
+    ['部門可以刪除嗎', /位同仁屬於或管轄此部門/],
+    ['國定假日與颱風假怎麼設定', /辦公日曆表/]
+  ];
+  MATCH.forEach(([start, re]) => {
+    const it = QA.find(x => x.q.startsWith(start));
+    if (!it) throw new Error('help MATCH: 找不到題目「' + start + '」');
+    it.m = re;
+  });
+
+  /**
+   * 找出錯誤訊息對應、且此角色看得到的題目；找不到回傳 null
+   * @param {string} message
+   * @param {string[]|null} roles
+   */
+  function match(message, roles) {
+    if (!message || !canOpen(roles)) return null;
+    const ids = visible(roles, '').map(x => x.group.id);
+    return MATCH.map(([start]) => QA.find(x => x.q.startsWith(start)))
+      .find(it => ids.includes(it.g) && it.m.test(message)) || null;
+  }
+
   /**
    * 依角色與關鍵字篩選（純函式，可在 Node 測試）
    * @param {string[]|null} roles 已登入者的角色；null = 尚未登入
@@ -214,23 +256,35 @@
       : '尚未登入：僅顯示登入相關問題，登入後可看到完整說明';
     $('help-body').innerHTML = data.length ? data.map(({ group, items }) =>
       `<section class="space-y-2"><h4 class="help-group"><i class="fa-solid ${group.icon} mr-1.5"></i>${esc(group.title)}</h4>` +
-      items.map(it => `<details class="help-item"${q ? ' open' : ''}><summary>${fmt(it.q)}</summary><div class="help-answer">${answerHtml(it.a)}</div></details>`).join('') +
+      items.map(it => `<details class="help-item" data-qi="${QA.indexOf(it)}"${q ? ' open' : ''}><summary>${fmt(it.q)}</summary><div class="help-answer">${answerHtml(it.a)}</div></details>`).join('') +
       '</section>').join('')
       : '<p class="text-xs text-slate-500 text-center py-8">找不到符合的問題，請換個關鍵字，或直接聯絡系統管理員。</p>';
   }
 
-  function open() {
+  /** 開啟使用說明；傳入題目時直接展開並捲動到該題 */
+  function open(focus) {
     const $ = (id) => document.getElementById(id);
     if (!canOpen(currentRoles())) return;
+    if (focus && !focus.q) focus = null; // data-action 呼叫時傳入的是按鈕元素
     $('help-search').value = '';
     $('help-contact').textContent = contactSuffix;
     render();
     $('help-modal').classList.remove('hidden');
     $('help-body').scrollTop = 0;
+    if (focus) {
+      const el = $('help-body').querySelector(`details[data-qi="${QA.indexOf(focus)}"]`);
+      if (el) { el.open = true; el.classList.add('help-focus'); el.scrollIntoView({ block: 'start' }); }
+    }
+  }
+
+  /** 錯誤訊息旁的「怎麼辦？」：回傳要放在訊息旁的動作，沒有對應題目回傳 null */
+  function actionFor(message) {
+    const it = match(message, currentRoles());
+    return it ? { label: '怎麼辦？', run: () => open(it) } : null;
   }
 
   if (typeof document !== 'undefined') {
-    if (window.App) window.App.actions['help-open'] = open;
+    if (window.App) { window.App.actions['help-open'] = open; window.App.actions['login-error-help'] = () => window.Auth.runLoginErrorAction(); }
     if (ADMIN_ONLY) {
       // 帳號列按鈕交給 app.js 的 .admin-only 機制（登入後依角色顯示）
       const btn = document.getElementById('help-btn');
@@ -243,5 +297,5 @@
     });
   }
 
-  window.Help = { open, visible, canOpen, ADMIN_ONLY, GROUPS, QA, COMPANY };
+  window.Help = { open, visible, canOpen, match, actionFor, ADMIN_ONLY, GROUPS, QA, COMPANY, MATCH };
 })();
