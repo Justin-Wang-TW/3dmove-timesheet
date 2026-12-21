@@ -60,7 +60,7 @@
   function renderMembers() {
     const box = $('members-grid-container');
     if (!S().members.length) { box.innerHTML = '<div class="col-span-full py-8 text-center text-slate-400 text-xs">尚未建立人員名冊</div>'; return; }
-    const badge = { admin: 'bg-sky-100 text-sky-800', auditor: 'bg-amber-100 text-amber-800', staff: 'bg-slate-100 text-slate-600' };
+    const badge = { admin: 'bg-sky-100 text-sky-800', auditor: 'bg-amber-100 text-amber-800', reviewer: 'bg-emerald-100 text-emerald-800', staff: 'bg-slate-100 text-slate-600' };
     const rolesOf = (m) => m.roles || [m.role];
     box.innerHTML = S().members.map(m => {
       const ml = S().logs.filter(l => l.m === m.id);
@@ -109,6 +109,7 @@
     const mr = m ? (m.roles || [m.role]) : [];
     $('modal-member-role-admin').checked = mr.includes('admin');
     $('modal-member-role-auditor').checked = mr.includes('auditor');
+    $('modal-member-role-reviewer').checked = mr.includes('reviewer');
     const managed = m && m.managed && m.managed.length ? m.managed : (m && m.dept ? [m.dept] : []);
     $('modal-member-managed').innerHTML = active.length ? active.map(n =>
       `<label class="inline-flex items-center gap-1.5"><input type="checkbox" class="rounded managed-cb" value="${esc(n)}" ${managed.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('')
@@ -369,7 +370,7 @@
   App.forms['member-form'] = async () => {
     const data = { memberId: $('modal-member-id').value || undefined, name: $('modal-member-name').value.trim(),
       emailPrefix: $('modal-member-email-prefix').value.trim().toLowerCase(), department: $('modal-member-group').value,
-      roles: ['admin', 'auditor'].filter(r => $('modal-member-role-' + r).checked),
+      roles: ['admin', 'auditor', 'reviewer'].filter(r => $('modal-member-role-' + r).checked),
       role: $('modal-member-role-admin').checked ? 'admin' : $('modal-member-role-auditor').checked ? 'auditor' : 'staff', // 相容舊版後端
       managedDepts: [...document.querySelectorAll('.managed-cb:checked')].map(cb => cb.value) };
     if (!data.department) { U.toast('請選擇所屬部門（若沒有部門，請先在「部門管理」新增）', false); return; }

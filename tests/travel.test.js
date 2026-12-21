@@ -35,6 +35,7 @@ async function expectErr(p, code, label, re) {
 }
 async function as(email) { Api.clearSession(); await Api.login(token(email)); reauthUser = email; return Api.call('init.bootstrap', {}); }
 const setToday = d => { globalThis.todayStr_ = () => d; };
+const setNow = dt => { globalThis.todayStr_ = () => dt.slice(0, 10); globalThis.nowText_ = () => dt; };
 const trip = (date, route, items, extra = {}) => ({ trip: Object.assign({ date, route, items }, extra) });
 
 (async () => {
@@ -157,7 +158,7 @@ const trip = (date, route, items, extra = {}) => ({ trip: Object.assign({ date, 
   assert.deepStrictEqual(chao[2].cols, ['公車', '住宿', '停車費', '', '']);
   assert.strictEqual(chao[2].rows.length, 6, 'only trips with those items');
   assert.strictEqual(chao[0].rows[0].date, '11月1日');
-  assert.ok(chao[0].rows[0].route.endsWith('（BKV油資、GY-10000001）'));
+  assert.ok(chao[0].rows[0].route.endsWith('（BKV油資、GY-10000001）【未核准：待審核】'), chao[0].rows[0].route);
 
   const sv = Travel_.sheetValues(blocks);
   assert.strictEqual(sv.values.length, blocks.length * 17);
@@ -192,6 +193,113 @@ const trip = (date, route, items, extra = {}) => ({ trip: Object.assign({ date, 
   await as('owner@3dmove.com.tw');
   res = await Api.call('travel.delete', { id: motoTrip.id });
   assert.ok(res.message.includes('已刪除'), 'admin can delete closed');
+
+  // ---------- 審核流程：費用審核員 ----------
+  assert.deepStrictEqual(Travel_.resubmitMonth('2027-11', '2027-11-30 11:59:59'), '2027-11');
+  assert.deepStrictEqual(Travel_.resubmitMonth('2027-11', '2027-11-30 12:00:00'), '2027-12');
+  assert.deepStrictEqual(Travel_.resubmitMonth('2027-11', '2027-11-10 09:00:00'), '2027-11');
+  assert.deepStrictEqual(Travel_.resubmitMonth('2027-11', '2028-01-05 09:00:00'), '2028-01');
+  assert.deepStrictEqual(Travel_.resubmitMonth('2027-02', '2027-02-28 12:00:01'), '2027-03');
+
+  const wang = (await Api.call('member.upsert', { name: '王經管', emailPrefix: 'wang', department: '管理部', roles: ['reviewer'] })).member;
+  assert.deepStrictEqual(wang.roles, ['staff', 'reviewer']);
+  assert.strictEqual(wang.role, 'staff');
+  const wangRow = Db_.table(2027, 'Members').readAll().find(m => m.MemberID === wang.id);
+  assert.strictEqual(wangRow.Role, 'reviewer');
+  const both = (await Api.call('member.upsert', { name: '陳主管', emailPrefix: 'chen', department: '管理部', roles: ['auditor', 'reviewer'] })).member;
+  assert.deepStrictEqual(both.roles, ['auditor', 'reviewer']);
+
+  setNow('2027-11-26 10:00:00');
+  let boot = await as('wang@3dmove.com.tw');
+  assert.strictEqual(boot.user.role, 'staff');
+  assert.deepStrictEqual(boot.user.roles, ['staff', 'reviewer']);
+  await expectErr(Api.call('travel.export', { month: '2027-11' }), 403, 'reviewer export');
+  await expectErr(Api.call('member.upsert', { name: 'x', emailPrefix: 'x', department: '管理部' }), 403, 'reviewer manage members');
+  res = await Api.call('travel.list', { month: '2027-11' });
+  assert.strictEqual(res.viewAll, false);
+  assert.strictEqual(res.trips.length, 0);
+  res = await Api.call('travel.list', { month: '2027-11', scope: 'all' });
+  assert.strictEqual(res.viewAll, true);
+  assert.strictEqual(res.trips.length, 19, 'reviewer sees everyone');
+  assert.ok(res.trips.every(t => t.status === 'pending' && t.history.length === 1 && t.history[0].a === 'submit'));
+  assert.strictEqual(res.blocks, undefined, 'no export preview for reviewer');
+  assert.strictEqual(res.counts.pending, 20, '19 in Nov + 1 in Dec');
+  assert.strictEqual(res.counts.months['2027-12'].pending, 1);
+  res = await Api.call('travel.list', { month: '2027-11', scope: 'all', status: 'pending', memberId: a.id });
+  assert.strictEqual(res.trips.length, 6);
+
+  await expectErr(Api.call('travel.review', { ids: [carTrip.id], action: 'return' }), 400, 'return needs note', /備註/);
+  await expectErr(Api.call('travel.review', { ids: [t1.id], action: 'approve' }), 403, 'reviewer cannot approve');
+  res = await Api.call('travel.review', { ids: [carTrip.id], action: 'return', note: '里程請附 Google 地圖截圖' });
+  assert.ok(res.message.includes('已退回 1 筆'));
+  res = await Api.call('travel.review', { ids: [t1.id, carTrip.id], action: 'pass', note: '高鐵票根已核對' });
+  assert.strictEqual(res.ids.length, 1, 'returned one skipped');
+  assert.strictEqual(res.skipped.length, 1);
+  // 審核員審自己的申請
+  res = await Api.call('travel.save', trip('2027-11-25', '經管部：台南-台中', [{ cat: 'hsr', amount: 700 }]));
+  assert.strictEqual(res.trip.status, 'pending');
+  assert.strictEqual(res.trip.month, '2027-12');
+  const own = res.trip;
+  await Api.call('travel.review', { ids: [own.id], action: 'pass' });
+  res = await Api.call('travel.list', { month: '2027-12' });
+  assert.strictEqual(res.trips[0].review.mode, 'self');
+
+  // 申請人：看到狀態與意見、審核後鎖定、退回後修正重送
+  await as('lee@3dmove.com.tw');
+  res = await Api.call('travel.list', { month: '2027-11' });
+  assert.strictEqual(res.counts.returned, 1);
+  assert.strictEqual(res.counts.pending, 0, 'staff has no review counts');
+  const t1r = res.trips.find(t => t.id === t1.id);
+  assert.strictEqual(t1r.status, 'reviewed');
+  assert.strictEqual(t1r.review.by, '王經管');
+  assert.strictEqual(t1r.review.note, '高鐵票根已核對');
+  const carR = res.trips.find(t => t.id === carTrip.id);
+  assert.strictEqual(carR.status, 'returned');
+  assert.strictEqual(carR.returned.note, '里程請附 Google 地圖截圖');
+  await expectErr(Api.call('travel.save', { trip: Object.assign({}, t1r, { origMonth: t1r.month }) }), 423, 'reviewed locked', /審核通過/);
+  await expectErr(Api.call('travel.delete', { id: t1r.id }), 423, 'reviewed delete locked');
+  setNow('2027-11-30 11:59:00');
+  res = await Api.call('travel.save', { trip: Object.assign({}, carR, { origMonth: carR.month, route: '台南-嘉義（附地圖）' }) });
+  assert.strictEqual(res.trip.month, '2027-11', 'resubmitted before deadline stays');
+  assert.strictEqual(res.trip.status, 'pending');
+  assert.deepStrictEqual(res.trip.history.map(h => h.a), ['submit', 'return', 'resubmit']);
+  assert.ok(res.message.includes('已重新送出'));
+
+  await as('wang@3dmove.com.tw');
+  await Api.call('travel.review', { ids: [carTrip.id], action: 'return', note: '金額不符' });
+  setNow('2027-11-30 12:00:00');
+  await as('lee@3dmove.com.tw');
+  res = await Api.call('travel.save', { trip: Object.assign({}, carR, { origMonth: '2027-11' }) });
+  assert.strictEqual(res.trip.month, '2027-12', 'resubmitted after noon on last day moves to next month');
+  assert.ok(res.message.includes('列入 12 月表'), res.message);
+
+  // 系統管理員：看到審核員時間與意見、核准、跳過審核員直接核准、退回已核准
+  await as('owner@3dmove.com.tw');
+  res = await Api.call('travel.list', { month: '2027-11' });
+  assert.strictEqual(res.counts.reviewed, 2, 't1 + reviewer own trip');
+  const chaoTrip = res.trips.find(t => t.memberId === b.id);
+  res = await Api.call('travel.review', { ids: [t1.id], action: 'approve', note: 'OK' });
+  res = await Api.call('travel.review', { ids: [chaoTrip.id], action: 'approve' });
+  res = await Api.call('travel.list', { month: '2027-11' });
+  const t1a = res.trips.find(t => t.id === t1.id), ca = res.trips.find(t => t.id === chaoTrip.id);
+  assert.strictEqual(t1a.status, 'approved');
+  assert.strictEqual(t1a.review.by, '王經管');
+  assert.ok(t1a.review.at);
+  assert.strictEqual(t1a.approve.note, 'OK');
+  assert.strictEqual(ca.status, 'approved');
+  assert.strictEqual(ca.review.mode, 'admin', 'admin took over review');
+
+  res = await Api.call('travel.export', { month: '2027-11' });
+  assert.ok(res.message.includes('筆未核准'), res.message);
+  const sheet2 = Object.values(__store).map(s => s.getSheetByName('11')).filter(Boolean).pop();
+  const routes = sheet2.data.map(r => r[1]).filter(v => typeof v === 'string');
+  assert.ok(routes.some(r => r.startsWith('臺南-臺北') && !r.includes('未核准')), 'approved row has no mark');
+  assert.ok(routes.some(r => r.endsWith('【未核准：待審核】')), 'pending row marked');
+
+  res = await Api.call('travel.review', { ids: [t1.id], action: 'return', note: '會計師要求補件' });
+  res = await Api.call('travel.list', { month: '2027-11' });
+  assert.strictEqual(res.trips.find(t => t.id === t1.id).status, 'returned');
+  assert.strictEqual(res.trips.find(t => t.id === t1.id).approve, null);
 
   // ---------- 年底：12/26 起歸隔年 01，隔年度檔案未建立時提示 ----------
   setToday('2027-12-27');
