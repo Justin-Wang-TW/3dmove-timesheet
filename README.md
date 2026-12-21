@@ -41,11 +41,12 @@ Vercel 前端（https://3dmove-timesheet.vercel.app）＋ Google Apps Script 後
 │   ├── log.js            行事曆、單日 / 整週填報、複製、修改
 │   ├── stats.js          統計、審核、月結、Excel 匯出
 │   ├── manage.js         專案庫、名冊、假日、稽核、年度
+│   ├── travel.js         出差旅費填報、管理員匯出月份工作表
 │   └── help.js           使用說明 Q&A（依角色篩選、搜尋）
 ├── gas/                  Google Apps Script 後端（不含任何金鑰）
 │   ├── appsscript.json
 │   ├── Config.gs  Crypto.gs  Database.gs  Audit.gs  Auth.gs  Code.gs
-│   └── Worklogs.gs  Admin.gs  Reports.gs  Years.gs  Triggers.gs  Setup.gs
+│   └── Worklogs.gs  Admin.gs  Reports.gs  Travel.gs  Years.gs  Triggers.gs  Setup.gs
 └── docs/部署指南.md
 ```
 
