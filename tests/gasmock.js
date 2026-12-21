@@ -25,11 +25,20 @@ class Sheet {
   insertColumnsAfter() {}
   getRange(r, c, nr = 1, nc = 1) {
     const sh = this;
+    if (typeof r === 'string') { // A1 表示法，例如 'B5:E14'
+      const p = r.match(/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/);
+      const col = s => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+      const c1 = col(p[1]), r1 = Number(p[2]), c2 = p[3] ? col(p[3]) : c1, r2 = p[4] ? Number(p[4]) : r1;
+      return sh.getRange(r1, c1, r2 - r1 + 1, c2 - c1 + 1);
+    }
     const range = {
       getDisplayValues() { const out = []; for (let i = 0; i < nr; i++) { const row = sh.data[r - 1 + i] || []; const o = []; for (let j = 0; j < nc; j++) { const v = row[c - 1 + j]; o.push(v === undefined || v === null ? '' : String(v)); } out.push(o); } return out; },
       setValues(vals) { vals.forEach((row, i) => { while (sh.data.length < r + i) sh.data.push([]); row.forEach((v, j) => { let s = typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v; sh.data[r - 1 + i][c - 1 + j] = s; }); }); return range; },
       setNumberFormat() { return range; }, setFontWeight() { return range; }, setBackground() { return range; }, setFontColor() { return range; },
-      setHorizontalAlignment() { return range; }, setFontFamily() { return range; }, setFontSize() { return range; }, setVerticalAlignment() { return range; }
+      setHorizontalAlignment() { return range; }, setFontFamily() { return range; }, setFontSize() { return range; }, setVerticalAlignment() { return range; },
+      setBorder() { return range; }, setWrap() { return range; }, setWrapStrategy() { return range; },
+      merge() { sh.merges = sh.merges || []; sh.merges.push([r, c, nr, nc]); return range; },
+      copyTo(target) { sh.copies = (sh.copies || 0) + 1; return range; }
     };
     return range;
   }
@@ -37,7 +46,8 @@ class Sheet {
   deleteRows(r, n) { this.data.splice(r - 1, n); }
   appendRow(row) { this.data.push(row.slice()); return this; }
   clear() { this.data = []; }
-  setFrozenRows() {} setColumnWidth() {}
+  setFrozenRows() {} setColumnWidth() {} setRowHeights() {}
+  insertRowsAfter(after, n) { this.maxRows += n; }
   getProtections() { return this._prot ? [1] : []; }
   protect() { this._prot = true; const p = { setDescription: () => p, setWarningOnly: () => p }; return p; }
 }
@@ -54,7 +64,7 @@ global.__store = store;
 global.SpreadsheetApp = {
   openById: id => { if (!store[id]) store[id] = new SS(id, 'db'); return store[id]; },
   create: name => { const id = 'ss_' + crypto.randomUUID().slice(0, 8); store[id] = new SS(id, name); return store[id]; },
-  flush() {}, ProtectionType: { SHEET: 'SHEET' }
+  flush() {}, ProtectionType: { SHEET: 'SHEET' }, WrapStrategy: { CLIP: 'CLIP' }, BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' }
 };
 const files = {};
 function mkFile(id) { return files[id] = files[id] || { id, editors: [], viewers: [], getId: () => id, moveTo() {}, setTrashed() {}, getEditors() { return this.editors.map(e => ({ getEmail: () => e })); }, getViewers() { return this.viewers.map(e => ({ getEmail: () => e })); }, addEditor(e) { this.editors.push(e); }, addViewer(e) { this.viewers.push(e); }, getSharingAccess: () => 'PRIVATE', getSharingPermission: () => 'NONE', setSharing() {}, makeCopy() { return mkFile('copy_' + crypto.randomUUID().slice(0, 6)); }, getBlob: () => mkBlob(Buffer.from('xlsx'), 'm.xlsx', 'x'), getName: () => 'f', getDateCreated: () => new Date() }; }

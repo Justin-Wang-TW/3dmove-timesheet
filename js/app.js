@@ -102,6 +102,7 @@
   function reset() {
     Object.assign(state, { year: null, years: [], user: null, members: [], departments: [], projects: [], holidays: {}, monthClose: {}, logs: [], selectedDate: null, tab: 'log' });
     if (window.Stats) Stats.destroyCharts();
+    if (window.Travel) Travel.reset();
   }
 
   // ---------- 狀態變更（API 成功後更新本地資料） ----------
@@ -186,12 +187,13 @@
   function switchTab(tab) {
     if ((['projects', 'members', 'system'].includes(tab) && !isAdmin()) || (tab === 'stats' && !canViewStats())) tab = 'log';
     state.tab = tab;
-    ['log', 'stats', 'projects', 'members', 'system'].forEach(t => {
+    ['log', 'travel', 'stats', 'projects', 'members', 'system'].forEach(t => {
       $(`view-${t}`).classList.toggle('hidden', t !== tab);
       $(`tabBtn-${t}`).classList.toggle('active', t === tab);
     });
     if (tab === 'stats') setTimeout(() => Stats.render(), 30);
     if (tab === 'system') Manage.renderSystem();
+    if (tab === 'travel' && window.Travel) Travel.show().catch(handleError);
   }
 
   // ---------- 錯誤處理 ----------
