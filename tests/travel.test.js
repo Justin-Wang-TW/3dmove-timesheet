@@ -2,7 +2,7 @@
 require('./gasmock');
 const fs = require('fs'), vm = require('vm'), assert = require('assert');
 const dir = require('path').join(__dirname, '..') + '/';
-const order = ['Config', 'Crypto', 'Database', 'Audit', 'Auth', 'Code', 'Worklogs', 'Admin', 'Reports', 'Travel', 'Years', 'Triggers', 'Setup'];
+const order = ['Config', 'Crypto', 'Database', 'Audit', 'Auth', 'Code', 'Worklogs', 'Admin', 'Reports', 'Travel', 'Years', 'Triggers', 'Setup', 'TestYear'];
 vm.runInThisContext(order.map(f => fs.readFileSync(dir + 'gas/' + f + '.gs', 'utf8')).join('\n;\n') +
   ';Object.assign(globalThis,{doPost,setup,Travel_,Db_});');
 
